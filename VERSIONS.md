@@ -54,6 +54,7 @@
 | 0.1.1 | `0.2.1-rc.2` | ✅ 已验证 | 下载 0.2.1-rc.2 的六个厂商包（auto-review / permission-presets / api-gateway / settings / client-ui-settings / config-editor）逐条核对 F1–F11 全部成立；同时把版本判定从「精确一条」改成「区间」 |
 | **0.2.0** | `0.2.0-rc.2` | ✅ 已验证 | **新增功能④拒绝记录 + ⑤会话页签 + 会话级提示词**。都建立在**已有**内部事实上（判决形状 F12、右栏扩展点 F13），不需要新宿主能力；F1–F11 全部沿用。`scripts/denial-session-test.mjs` 46 项 + 既有 164 项全通过 |
 | **0.2.1** | `0.2.0-rc.2` | ✅ 已验证 | **只修 UI 排版，不碰宿主契约**：①拒绝记录卡片被 flex 压缩导致长文本叠字（§8）；②`ask` 标签 token 名写错导致白字淡底（§8.2）。F1–F13 全部沿用，`client-structure-test.mjs` 107 项全绿 |
+| **0.2.2** | `0.2.0-rc.2` | ✅ 已验证 | **只补判据文档，零代码改动**：把「提示词为什么不能授权」写成可复核的结论（五组对照实测 + 宿主按 `source.kind/rpcId` 认人类指令的机制），并纠正旧文档里「写『本次已获用户明确授权』有效」的错误说法。新增依赖事实 **F14**（见 §2.0.2），F1–F13 全部沿用 |
 
 ### 2.0.1 0.2.0 新增依赖的两条内部事实
 
@@ -66,6 +67,15 @@
 > `sidebarRightTabs` / `sidebarRight` 用 `ctx.inject` 惰性获取，缺服务时页签静默不提供；
 > F12 若失效，判决落不进 `denials.jsonl`，但**放行/审查主流程不受影响**
 > （记录包在 `try/catch` 里，任何异常都不改变判决）。
+
+### 2.0.2 0.2.2 复核依赖的一条内部事实（F14）
+
+| # | 我们依赖的内部事实 | 出处（0.2.0-rc.2） | 一旦改动会怎样 |
+|---|---|---|---|
+| **F14** | 审查器按 `source` **结构**给每条历史定角色：`isHumanInstruction = source.kind === "user" && typeof source.rpcId === "string"`；`isProjectInstruction = source.kind === "agent-instructions"` → 强制 `constraint`；其余落 `direct-parent-instruction` / `checkpoint` / `fact`。授权 `medium` 的**只有** `human-instruction` | `dsh-experimental-auto-review/lib/index.js:89-125`（`isHumanInstruction` / `isProjectInstruction` / `textRole` / `filteredUserEntries`） | 不是崩溃，是**语义漂移**：若厂商改了 `rpcId` 判定条件，或让别的 source 也算人类指令，则「提示词不能授权」这条结论、以及本插件 `role:'constraint'` 的定位口径都要重写 |
+
+> F14 是 **0.2.2 的判据文档**所依据的事实，不影响任何代码路径；
+> 它失效时插件照常工作，只是 `docs/提示词生效判据.md` §8 的结论需要重核。
 
 **兼容区间**：`>=0.2.0 <0.3.0`（同一 minor 内的补丁与预发布版本都接受）。
 判定只比 `major.minor`，不看 `-rc.N` 标签；`lib/compat.js` 的

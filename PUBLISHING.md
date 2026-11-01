@@ -3,7 +3,7 @@
 > **首发执行计划**（逐条照着做、带勾选框的那种）见 [RELEASE-PLAN.md](./RELEASE-PLAN.md)。
 > 本文是**长期维护手册**：安装、验证、四级回退、发布规格。
 >
-> 适用版本：`dsh-auto-review-custom@0.1.1`，适配宿主 `0.2.0-rc.2`
+> 适用版本：`dsh-auto-review-custom@0.2.2`，适配宿主 `0.2.0-rc.2`
 > 本文所有命令都在 **Windows + PowerShell** 下验证过。
 
 ---
@@ -365,18 +365,22 @@ node bin/manage.mjs check-compat
 node -e "const p=require('./package.json'); console.log('name:',p.name); console.log('dsh.bundle:',JSON.stringify(p.dsh?.bundle)); console.log('dsh.client:',JSON.stringify(p.dsh?.client)); console.log('bin:',JSON.stringify(p.bin))"
 ```
 
-期望 `pack --dry-run` 输出这些文件（共 18 个）：
+期望 `pack --dry-run` 输出这些文件（共 22 个）：
 
 ```
 LICENSE  PUBLISHING.md  README.md  VERSIONS.md  package.json  cordis.patch.yml
 bin/manage.mjs  client.js
-lib/compat.js  lib/config.js  lib/index.js  lib/manage.js
-lib/prompt-store.js  lib/prompts.js  lib/replay.js  lib/rules.js
-lib/schema.js  lib/typert.js
+docs/提示词生效判据.md
+lib/compat.js  lib/config.js  lib/denials.js  lib/index.js  lib/manage.js
+lib/prompt-store.js  lib/prompts.js  lib/replay.js  lib/rules.js  lib/schema.js
+lib/session-cwd.js  lib/session-prompts.js  lib/typert.js
 ```
 
 > `LICENSE` 不在 `files` 白名单里，但 npm **总是**自动包含它（约定文件名之一），
-> 所以实际是 18 个而不是 17 个。
+> 所以实际数比 `files` 里列出的多 1。
+>
+> `docs/*.md` 从 **0.2.2** 起纳入发布物：README 的「写什么才会真的生效」直接链到
+> `docs/提示词生效判据.md`，不随包发布就是死链。
 >
 > `scripts/` 不在 `files` 里，**不会随包发布**——它们是开发期测试，需要工作区的
 > `lib/` 才能跑，但**会**随 Git 仓库发布（见 README「仓库里放什么」）。
