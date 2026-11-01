@@ -45,10 +45,20 @@ check('有选择按钮文案', src.includes('选择目录') && src.includes('Bro
 check('不可用时有说明', src.includes('browseUnavailable'))
 
 heading('工作区路径的三种填法')
-check('客户端描述符 10 条', (src.match(/descriptor\('/g) ?? []).length === 10)
+check('客户端描述符 13 条', (src.match(/descriptor\('/g) ?? []).length === 13)
 check('含 listWorkspaces 描述符', src.includes("descriptor('listWorkspaces', [])"))
 check('含会话档描述符', src.includes("descriptor('readSession', ['sessionId'])") && src.includes("descriptor('writeSession', ['sessionId', 'text'])"))
 check('含会话上下文描述符', src.includes("descriptor('readSessionContext', ['sessionId'])") && src.includes("descriptor('readWorkspacePrompt', ['workspacePath'])"))
+check(
+  '含常驻授权描述符（0.3.0）',
+  src.includes("descriptor('readWorkspaceGrants', ['workspacePath'])") &&
+    src.includes("descriptor('writeWorkspaceGrants', ['workspacePath', 'text'])") &&
+    src.includes("descriptor('confirmWorkspaceGrants', ['workspacePath'])"),
+)
+check(
+  '含常驻授权界面（草稿 / 确认两个按钮 + 状态标签）',
+  src.includes("t('saveDraft')") && src.includes("t('confirmGrants')") && src.includes('applyGrants') && src.includes("t('grantsConfirmedTag')"),
+)
 check('含拒绝查询描述符', src.includes("objectDescriptor('queryDenials', 'filter')"))
 check('调用 listWorkspaces', src.includes('promptApi.listWorkspaces()'))
 check('下拉 select 存在', src.includes("'select',"))

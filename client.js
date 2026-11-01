@@ -121,6 +121,9 @@ window.__ModuleLoader__.load({
         descriptor('listSessions', []),
         descriptor('readSessionContext', ['sessionId']),
         descriptor('readWorkspacePrompt', ['workspacePath']),
+        descriptor('readWorkspaceGrants', ['workspacePath']),
+        descriptor('writeWorkspaceGrants', ['workspacePath', 'text']),
+        descriptor('confirmWorkspaceGrants', ['workspacePath']),
         objectDescriptor('queryDenials', 'filter'),
       ],
     }
@@ -218,6 +221,19 @@ window.__ModuleLoader__.load({
         'No workspace prompt matches this session’s directory yet. Saving below creates one.',
       pickWorkspaceFallback: 'Pick a registered workspace…',
       workspaceNoPromptYet: 'This workspace has no prompt yet — saving creates one.',
+      // ── 常驻授权（0.3.0）────────────────────────────────────────────
+      grantsTitle: 'Standing authorization (what you allowed)',
+      grantsDescription:
+        'Write what you explicitly allow, with full absolute paths. Saving is only a draft; it is injected as a human instruction only after you confirm it. Any edit invalidates the confirmation.',
+      grantsPlaceholder:
+        'For example: allow overwriting D:\\BaiduSyncdisk\\dsh\\back_suite\\bin\\dsh-pan-snapshot.ps1 with this round’s copy of back_suite\\bin\\dsh-pan-snapshot.ps1, keeping a .bak first.',
+      grantsDraftTag: '⚠️ draft (not in effect)',
+      grantsConfirmedTag: '✅ confirmed',
+      grantsConfirmedAt: 'Confirmed at',
+      saveDraft: 'Save draft',
+      confirmGrants: 'Confirm',
+      grantsSaved: 'Draft saved (not in effect until confirmed)',
+      grantsConfirmed: 'Standing authorization is now in effect',
       sessionPromptTitle: 'This session',
       sessionPromptDescription:
         'Appended after the workspace prompt, and only for review requests from this session.',
@@ -300,6 +316,19 @@ window.__ModuleLoader__.load({
         '当前会话目录还没有匹配的工作区档。在下面保存会新建一个。',
       pickWorkspaceFallback: '从已注册工作区选择…',
       workspaceNoPromptYet: '该工作区还没有提示词——保存即新建。',
+      // ── 常驻授权（0.3.0）────────────────────────────────────────────
+      grantsTitle: '常驻授权（人类点名允许）',
+      grantsDescription:
+        '这里写你**明确允许**做的事，写完整绝对路径。保存只是草稿，点「确认生效」后才会按人类指令注入；正文一改即失效，需重新确认。',
+      grantsPlaceholder:
+        '例如：允许把本轮改过的 back_suite\\bin\\dsh-pan-snapshot.ps1 覆盖写入 D:\\BaiduSyncdisk\\dsh\\back_suite\\bin\\，覆盖前先留 .bak。',
+      grantsDraftTag: '⚠️ 草稿（未生效）',
+      grantsConfirmedTag: '✅ 已确认生效',
+      grantsConfirmedAt: '确认时间',
+      saveDraft: '保存草稿',
+      confirmGrants: '确认生效',
+      grantsSaved: '草稿已保存（未生效，需点确认）',
+      grantsConfirmed: '常驻授权已生效',
       sessionPromptTitle: '当前会话',
       sessionPromptDescription:
         '排在工作区之后生效，且只作用于这个会话发起的审查请求。',
@@ -1115,6 +1144,15 @@ window.__ModuleLoader__.load({
       const [registeredWorkspaces, setRegisteredWorkspaces] = React.useState([])
       const [sessionDraft, setSessionDraft] = React.useState('')
       const [workspaceDraft, setWorkspaceDraft] = React.useState('')
+      /**
+       * 常驻授权（`grants.md`）：草稿文本 + 生效状态。
+       *
+       * `grantsConfirmed` 是**上一轮确认时的哈希是否等于当前正文**，
+       * 由 Host 的 `readWorkspaceGrants` 判定，前端不自己算。
+       */
+      const [grantsDraft, setGrantsDraft] = React.useState('')
+      const [grantsConfirmed, setGrantsConfirmed] = React.useState(false)
+      const [grantsConfirmedAt, setGrantsConfirmedAt] = React.useState(null)
       const [loaded, setLoaded] = React.useState(false)
       const [scope, setScope] = React.useState('session')
       const [denials, setDenials] = React.useState([])
@@ -1179,8 +1217,11 @@ window.__ModuleLoader__.load({
           const cwd = typeof context?.cwd === 'string' ? context.cwd : null
           const matched = context?.workspace ?? null
 
-          const [workspacePromptResult, sessionPromptResult, denialResult, registered] = await Promise.all([
+          const [workspacePromptResult, grantsResult, sessionPromptResult, denialResult, registered] = await Promise.all([
             matched === null ? Promise.resolve({ prompt: '' }) : api.readWorkspacePrompt(matched.path).then(unwrapRemote),
+            matched === null
+              ? Promise.resolve({ text: '', confirmed: false, confirmedAt: null })
+              : api.readWorkspaceGrants(matched.path).then(unwrapRemote),
             api.readSession(sessionId).then(unwrapRemote),
             api
               .queryDenials(
@@ -1202,6 +1243,9 @@ window.__ModuleLoader__.load({
             prompt: workspacePromptResult?.prompt ?? '',
           })
           setWorkspaceDraft(workspacePromptResult?.prompt ?? '')
+          setGrantsDraft(grantsResult?.text ?? '')
+          setGrantsConfirmed(grantsResult?.confirmed === true)
+          setGrantsConfirmedAt(typeof grantsResult?.confirmedAt === 'string' ? grantsResult.confirmedAt : null)
           setSessionDraft(sessionPromptResult?.prompt ?? '')
           setLoaded(true)
           setDenials(Array.isArray(denialResult?.items) ? denialResult.items : [])
@@ -1227,6 +1271,10 @@ window.__ModuleLoader__.load({
           const result = unwrapRemote(await api.readWorkspacePrompt(chosen))
           setWorkspace({ name: result?.name ?? null, path: chosen, prompt: result?.prompt ?? '' })
           setWorkspaceDraft(result?.prompt ?? '')
+          const grants = unwrapRemote(await api.readWorkspaceGrants(chosen))
+          setGrantsDraft(grants?.text ?? '')
+          setGrantsConfirmed(grants?.confirmed === true)
+          setGrantsConfirmedAt(typeof grants?.confirmedAt === 'string' ? grants.confirmedAt : null)
           setLoaded(true)
         } catch (_error) {
           say('failed')
@@ -1295,6 +1343,57 @@ window.__ModuleLoader__.load({
           const accepted = writeAccepted(await api.writeWorkspace(workspace.path, workspaceDraft))
           setNotice({ kind: accepted ? (workspaceDraft.trim() === '' ? 'removed' : 'saved') : 'failed', seq })
           if (accepted) await refresh()
+        } catch (_error) {
+          setNotice({ kind: 'failed', seq })
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      /**
+       * 保存常驻授权**草稿**。
+       *
+       * 保存后立刻失效（哈希变了）——必须再点「确认生效」。这不是多余的一步，
+       * 而是这道闸的全部意义：写的人不生效，确认的人才生效。
+       */
+      const saveGrants = async () => {
+        if (api === null || workspace.path === null) return
+        const seq = (seqRef.current += 1)
+        setNotice(null)
+        setBusy(true)
+        try {
+          const envelope = await api.writeWorkspaceGrants(workspace.path, grantsDraft)
+          const value = unwrapRemote(envelope)
+          if (value === null) {
+            setNotice({ kind: 'failed', seq })
+            return
+          }
+          setGrantsConfirmed(value?.confirmed === true)
+          setGrantsConfirmedAt(typeof value?.confirmedAt === 'string' ? value.confirmedAt : null)
+          setNotice({ kind: grantsDraft.trim() === '' ? 'removed' : 'grantsSaved', seq })
+          if (typeof value?.text === 'string') setGrantsDraft(value.text)
+        } catch (_error) {
+          setNotice({ kind: 'failed', seq })
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      /** 确认当前常驻授权生效（人类动作）。 */
+      const applyGrants = async () => {
+        if (api === null || workspace.path === null) return
+        const seq = (seqRef.current += 1)
+        setNotice(null)
+        setBusy(true)
+        try {
+          const value = unwrapRemote(await api.confirmWorkspaceGrants(workspace.path))
+          if (value?.ok !== true) {
+            setNotice({ kind: 'failed', seq })
+            return
+          }
+          setGrantsConfirmed(value?.status?.confirmed === true)
+          setGrantsConfirmedAt(typeof value?.status?.confirmedAt === 'string' ? value.status.confirmedAt : null)
+          setNotice({ kind: 'grantsConfirmed', seq })
         } catch (_error) {
           setNotice({ kind: 'failed', seq })
         } finally {
@@ -1466,6 +1565,62 @@ window.__ModuleLoader__.load({
                 onClick: saveWorkspace,
               },
               t('save'),
+            ),
+          ),
+        ),
+
+        // ── 常驻授权（grants，0.3.0 新增）────────────────────────────────
+        h(
+          'div',
+          { className: 'arc-tab-section' },
+          h(
+            'div',
+            { className: 'arc-tab-subtitle' },
+            h('span', null, t('grantsTitle')),
+            h(
+              'span',
+              { className: 'arc-denial-meta' },
+              grantsConfirmed ? t('grantsConfirmedTag') : t('grantsDraftTag'),
+            ),
+          ),
+          h('div', { className: 'arc-tab-desc' }, t('grantsDescription')),
+          grantsConfirmed && grantsConfirmedAt !== null
+            ? h('div', { className: 'arc-hint' }, `${t('grantsConfirmedAt')}: ${grantsConfirmedAt}`)
+            : null,
+          h('textarea', {
+            className: 'arc-textarea',
+            value: grantsDraft,
+            disabled: disabled || busy || workspace.path === null,
+            placeholder: t('grantsPlaceholder'),
+            onChange: (event) => {
+              setGrantsDraft(event.target.value)
+              // 正文一改就立刻标成「未生效」——与 Host 的哈希判定保持一致，
+              // 不让人以为改完还是生效状态。
+              setGrantsConfirmed(false)
+            },
+          }),
+          h(
+            'div',
+            { className: 'arc-tab-toolbar' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn',
+                disabled: disabled || busy || workspace.path === null,
+                onClick: saveGrants,
+              },
+              t('saveDraft'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn arc-btn-primary',
+                disabled: disabled || busy || workspace.path === null || grantsDraft.trim() === '',
+                onClick: applyGrants,
+              },
+              t('confirmGrants'),
             ),
           ),
         ),
