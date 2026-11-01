@@ -60,6 +60,14 @@ check(
   src.includes("t('limitsTitle')") && src.includes("t('allowsTitle')") && src.includes("t('limitsHelp')") && src.includes("t('allowsHelp')"),
 )
 check(
+  '页签与设置页都按分区切换（0.3.2）',
+  src.includes('arc-segment') &&
+    src.includes("setPaneTab('limits')") &&
+    src.includes("setPaneTab('allows')") &&
+    src.includes("setSettingsChannel('limits')") &&
+    src.includes("setSettingsChannel('allows')"),
+)
+check(
   '含允许事项界面（草稿 / 确认两个按钮 + 状态标签）',
   src.includes("t('saveDraft')") && src.includes("t('confirmGrants')") && src.includes('applyGrants') && src.includes("t('grantsConfirmedTag')"),
 )
