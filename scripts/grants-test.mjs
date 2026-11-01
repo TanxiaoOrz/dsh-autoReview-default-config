@@ -174,6 +174,6 @@ console.log('\n[8] 注释行不会被当成内容')
 rmSync(root, { recursive: true, force: true })
 
 console.log(`\n${'='.repeat(48)}`)
-console.log(fail === 0 ? '常驻授权闸门全部通过' : `失败 ${fail} 项`)
+console.log(fail === 0 ? '允许事项闸门全部通过' : `失败 ${fail} 项`)
 console.log('='.repeat(48))
 process.exit(fail === 0 ? 0 : 1)

@@ -337,7 +337,7 @@ window.__ModuleLoader__.load({
       saveDraft: '保存草稿',
       confirmGrants: '确认生效',
       grantsSaved: '草稿已保存（未生效，需点确认）',
-      grantsConfirmed: '常驻授权已生效',
+      grantsConfirmed: '允许事项已生效',
       sessionPromptTitle: '本会话',
       sessionPromptDescription:
         '排在工作区之后生效，且只作用于这个会话发起的审查请求。',

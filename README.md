@@ -15,7 +15,7 @@ DSH（DeepSeek Harness）的 **Auto review 增强插件**。
 |---|---|---|---|
 | ① | 新会话建好后自动进入 `auto`（Auto review）权限预设 | `session/created` | **关** |
 | ② | **文件类工具静态放行**：目标在沙箱可写根内 → 免审直接执行 | `tools/pre-execute` | 开 |
-| ③ | **审查提示词**三档（全局 + 工作区 + 会话）注入审查请求；0.3.0 起工作区档另有**常驻授权**通道（人类确认后按 `human-instruction` 注入） | `llm/stream` | 开 |
+| ③ | **审查提示词**三档（全局 + 工作区 + 会话）注入审查请求；0.3.0 起工作区档另有**允许事项**通道（人类确认后按 `human-instruction` 注入） | `llm/stream` | 开 |
 | ④ | **拒绝记录**：审查器没放行的调用写进 `denials.jsonl`（含工作区/会话/理由） | `tools/pre-execute` | 开 |
 | ⑤ | **AutoReview 管理页签**：右栏里编辑本工作区/本会话提示词 + 看被拒记录 | `sidebar.right.pane.tab` | — |
 | — | **设置界面**：五个控件全在「设置 → Auto Review」里 | `settings.section` | — |
@@ -650,7 +650,7 @@ $DSH_HOME/auto-review/
 ├── probe.log                           # 启动/门禁/Remote 探针（排查"装了但没反应"）
 ├── decisions.jsonl                     # 插件**自己放行**的审计记录（ruleId + action=allow）
 ├── denials.jsonl                       # 审查器**没放行**的记录（0.2.0 新增：kind + reason + 会话/工作区）
-├── grants.jsonl                        # 常驻授权的确认台账（0.3.0 新增，只追加）
+├── grants.jsonl                        # 允许事项的确认台账（0.3.0 新增，只追加）
 ├── config.json                         # 【历史】开关，仅作 Config 未声明时的回落
 └── prompts/
     ├── global.md                       # 全局档（限制事项）
@@ -658,7 +658,7 @@ $DSH_HOME/auto-review/
     ├── workspace/
     │   └── <叶名>-<哈希>/
     │       ├── note.md                 # 工作区档提示词（约束通道）
-    │       ├── grants.md               # 常驻授权（0.3.0 新增，需人类确认才生效）
+    │       ├── grants.md               # 允许事项（0.3.0 新增，需人类确认才生效）
     │       └── meta.json               # {"path":"<工作区绝对路径>"}
     └── session/
         ├── <会话id>.md                  # 会话档限制事项（0.2.0 新增）

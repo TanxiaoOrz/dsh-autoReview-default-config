@@ -83,7 +83,7 @@
 
 | # | 事实 | 出处 | 说明 |
 |---|---|---|---|
-| **F15** | 常驻授权的「生效」= **本地哈希 + 只追加台账**的一致性判定，**不是密码学签名** | `lib/prompt-store.js` 的 `readWorkspaceGrants` / `confirmGrants` | 在 danger-full-access 下，agent 能同时改写 `grants.md` 与 `grants.jsonl`。因此这道闸的真实语义是「**agent 起草的授权默认不生效** + 每次确认/失效/改稿都留痕」，**不是「agent 无法伪造」**。agent 真正拿不到的只有**确认动作本身**：它只能由 Web UI 的 RPC（`confirmWorkspaceGrants`）触发 |
+| **F15** | 允许事项的「生效」= **本地哈希 + 只追加台账**的一致性判定，**不是密码学签名** | `lib/prompt-store.js` 的 `readWorkspaceGrants` / `confirmGrants` | 在 danger-full-access 下，agent 能同时改写 `grants.md` 与 `grants.jsonl`。因此这道闸的真实语义是「**agent 起草的授权默认不生效** + 每次确认/失效/改稿都留痕」，**不是「agent 无法伪造」**。agent 真正拿不到的只有**确认动作本身**：它只能由 Web UI 的 RPC（`confirmWorkspaceGrants`）触发 |
 
 > 要把它升级成真正的防伪，只有两条路：① 用宿主凭据库里的密钥给台账做 HMAC
 > （读凭据本身是被审查器硬拒的动作）；② 把确认动作委托给宿主原生 approval 通道。
