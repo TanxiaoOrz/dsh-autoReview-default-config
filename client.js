@@ -169,7 +169,7 @@ window.__ModuleLoader__.load({
 
     // ── 文案 ────────────────────────────────────────────────────────────
     const en = {
-      title: 'Auto Review',
+      title: 'Auto approval assistant',
       sectionPermission: 'Permission',
       sectionPrompt: 'Auto approval assistant',
       sectionWorkspace: 'Workspace prompts',
@@ -265,7 +265,7 @@ window.__ModuleLoader__.load({
       autoOnlyHint:
         'This session is not using the Auto review preset, so the reviewer is not running. Switch the session to Auto review to manage its prompts here.',
       cwdLabel: 'cwd',
-      sessionDefaultTitle: 'AutoReview',
+      sessionDefaultTitle: 'Auto approval assistant',
       retryChannel: 'Retry',
       channelConnecting: 'Connecting to the prompt file channel…',
       channelNotReady: 'The prompt file channel is not ready, so nothing below can load or save.',
@@ -273,7 +273,7 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
-      title: 'Auto Review',
+      title: '自动审批助手',
       sectionPermission: '权限',
       sectionPrompt: '自动审批助手',
       sectionWorkspace: '工作区提示词',
@@ -364,7 +364,7 @@ window.__ModuleLoader__.load({
       autoOnlyHint:
         '当前会话没有使用 Auto review 预设，审查器并未运行。把会话切到 Auto review 后才能在这里维护它的提示词。',
       cwdLabel: '目录',
-      sessionDefaultTitle: 'AutoReview 管理',
+      sessionDefaultTitle: '自动审批助手',
       retryChannel: '重试',
       channelConnecting: '正在连接提示词文件通道…',
       channelNotReady: '提示词文件通道未就绪，下面的内容无法加载或保存。',
@@ -900,6 +900,13 @@ window.__ModuleLoader__.load({
 
       /** 全局编辑区内部的分区：限制事项 / 允许事项（每个层级各有自己的切换）。 */
       const [globalChannel, setGlobalChannel] = React.useState('limits')
+      /**
+       * 设置页的**层级选择**（0.3.5）：`'global'` 或某个工作区的绝对路径。
+       *
+       * 与右栏页签同构：先选层级，再在该层级的编辑区里用 tab 切允许 / 限制。
+       * 工作区用下拉而不是并排按钮 —— 数量不定，按钮会撑爆一行。
+       */
+      const [settingsScope, setSettingsScope] = React.useState('global')
 
       const [newPath, setNewPath] = React.useState('')
       const [newPrompt, setNewPrompt] = React.useState('')
@@ -1092,10 +1099,33 @@ window.__ModuleLoader__.load({
             )
           : null,
 
+        // ── 层级选择（0.3.5）：全局 / 某个工作区 ────────────────────────
+        h(
+          'div',
+          { className: 'arc-segment' },
+          h(
+            'button',
+            { type: 'button', 'data-active': settingsScope === 'global', onClick: () => setSettingsScope('global') },
+            t('globalPromptTitle'),
+          ),
+          h(
+            'select',
+            {
+              className: 'arc-select',
+              value: settingsScope === 'global' ? '' : settingsScope,
+              onChange: (event) => {
+                if (event.target.value !== '') setSettingsScope(event.target.value)
+              },
+            },
+            h('option', { value: '' }, `${t('workspacePromptTitle')}…`),
+            ...promptState.workspaces.map((entry) => h('option', { key: entry.name, value: entry.path }, entry.path)),
+          ),
+        ),
+
         // ── 全局：一个独立编辑区，区内用 tab 切允许 / 限制（0.3.4）──────
         h(
           'div',
-          { className: 'arc-block' },
+          { className: 'arc-block', style: { display: settingsScope === 'global' ? undefined : 'none' } },
           h(
             'div',
             { className: 'arc-row-text' },
@@ -1179,24 +1209,29 @@ window.__ModuleLoader__.load({
             : null,
         ),
 
-        // ── 工作区提示词 ────────────────────────────────────────────────
+        // ── 工作区提示词（只显示当前选中的那个层级）─────────────────────
         h('div', { className: 'arc-subtitle' }, t('sectionWorkspace')),
         h('div', { className: 'arc-hint' }, t('workspaceDescription')),
 
         promptState.workspaces.length === 0
           ? h('div', { className: 'arc-hint' }, t('none'))
-          : promptState.workspaces.map((entry) =>
-              h(WorkspaceItem, {
-                key: entry.name,
-                entry,
-                disabled: promptDisabled,
-                onSave: saveWorkspace,
-                onRemove: removeWorkspace,
-                onSaveGrants: saveWorkspaceGrants,
-                onConfirmGrants: confirmWorkspaceGrants,
-                t,
-              }),
-            ),
+          : promptState.workspaces
+              .filter((entry) => entry.path === settingsScope)
+              .map((entry) =>
+                h(WorkspaceItem, {
+                  key: entry.name,
+                  entry,
+                  disabled: promptDisabled,
+                  onSave: saveWorkspace,
+                  onRemove: removeWorkspace,
+                  onSaveGrants: saveWorkspaceGrants,
+                  onConfirmGrants: confirmWorkspaceGrants,
+                  t,
+                }),
+              ),
+        settingsScope !== 'global' && !promptState.workspaces.some((entry) => entry.path === settingsScope)
+          ? h('div', { className: 'arc-hint' }, t('workspaceNoPromptYet'))
+          : null,
 
         h(
           'div',
@@ -2238,7 +2273,7 @@ window.__ModuleLoader__.load({
                     name: 'settings.section',
                     id: ENTRY_ID,
                     order: 120,
-                    label: () => 'Auto Review',
+                    label: () => '自动审批助手',
                     locale: LOCALE_NS,
                     inject: () => ({
                       hooks: { form },

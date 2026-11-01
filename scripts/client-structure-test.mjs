@@ -74,6 +74,17 @@ check(
 )
 check('四个编辑区各自独立（无 paneTab 残留）', !src.includes('paneTab'))
 check(
+  '设置页有层级选择，且只显示选中层级（0.3.5）',
+  src.includes('settingsScope') && src.includes("entry.path === settingsScope") && src.includes("setSettingsScope('global')"),
+)
+check(
+  '名称统一为自动审批助手（设置分区 + 页签 + 标签）',
+  src.includes("title: '自动审批助手'") &&
+    src.includes("tabTitle: '自动审批助手'") &&
+    src.includes("label: () => '自动审批助手'") &&
+    !src.includes("title: 'Auto Review'"),
+)
+check(
   '含允许事项界面（草稿 / 确认两个按钮 + 状态标签）',
   src.includes("t('saveDraft')") && src.includes("t('confirmGrants')") && src.includes('applyGrants') && src.includes("t('grantsConfirmedTag')"),
 )
