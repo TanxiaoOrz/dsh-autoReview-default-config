@@ -192,6 +192,7 @@ window.__ModuleLoader__.load({
       workspacePromptPlaceholder: 'Prompt appended for this workspace',
       add: 'Add',
       browse: 'Browse…',
+      layerPicker: 'Workspace…',
       pickFromWorkspaces: 'Pick a registered workspace…',
       browseUnavailable: 'The directory picker is not available here; type the path instead.',
       saved: 'Prompt saved',
@@ -292,6 +293,7 @@ window.__ModuleLoader__.load({
       workspacePromptPlaceholder: '为该工作区追加的提示词',
       add: '添加',
       browse: '选择目录…',
+      layerPicker: '工作区…',
       pickFromWorkspaces: '从已注册工作区选择…',
       browseUnavailable: '这里没有目录选择器，请手动输入路径。',
       saved: '已保存',
@@ -619,7 +621,7 @@ window.__ModuleLoader__.load({
     }
 
     /** 一个工作区档：独立编辑区，区内用 tab 切允许 / 限制（0.3.4）。 */
-    function WorkspaceItem({ entry, disabled, initialChannel, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
+    function WorkspaceItem({ entry, title, disabled, initialChannel, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
       const [draft, setDraft] = React.useState(entry.prompt)
       const [grantsDraft, setGrantsDraft] = React.useState(entry.grants ?? '')
       /**
@@ -704,7 +706,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'arc-ws-head' },
-          h('span', { className: 'arc-ws-path' }, entry.path),
+          h('span', { className: 'arc-ws-path' }, title === '' ? entry.path : `${title} — ${entry.path}`),
           h(
             'button',
             { type: 'button', className: 'arc-btn', disabled, onClick: () => onRemove(entry.name) },
@@ -920,6 +922,23 @@ window.__ModuleLoader__.load({
        * 现在这个选择器决定 textarea 的文字落到 `note.md` 还是 `grants.md`。
        */
       const [newChannel, setNewChannel] = React.useState('limits')
+
+      /**
+       * 路径 → 已注册工作区的显示名。
+       *
+       * 提示词档里只有目录名（`plugins-7cc8636d`）和路径，没有人类可读的名字；
+       * 名字在宿主的工作区注册表里（`api.listWorkspaces()` 的 `title`）。
+       * 所以选择框要显示名称，必须把两边按路径对起来。
+       */
+      const workspaceNameOf = (path) =>
+        registeredWorkspaces.find((entry) => entry.path === path)?.title ??
+        promptState.workspaces.find((entry) => entry.path === path)?.title ??
+        ''
+      /** 下拉里的一行：有名字就「名字 — 路径」，没名字就只有路径。 */
+      const workspaceLabel = (path) => {
+        const name = workspaceNameOf(path)
+        return name === '' ? path : `${name} — ${path}`
+      }
 
       /**
        * 跑一个写操作，成功后重新拉取并弹出结果横幅。
@@ -1138,8 +1157,10 @@ window.__ModuleLoader__.load({
                 if (event.target.value !== '') setSettingsScope(event.target.value)
               },
             },
-            h('option', { value: '' }, `${t('workspacePromptTitle')}…`),
-            ...promptState.workspaces.map((entry) => h('option', { key: entry.name, value: entry.path }, entry.path)),
+            h('option', { value: '' }, t('layerPicker')),
+            ...promptState.workspaces.map((entry) =>
+              h('option', { key: entry.name, value: entry.path }, workspaceLabel(entry.path)),
+            ),
           ),
         ),
 
@@ -1242,6 +1263,7 @@ window.__ModuleLoader__.load({
                 h(WorkspaceItem, {
                   key: entry.name,
                   entry,
+                  title: workspaceNameOf(entry.path),
                   disabled: promptDisabled,
                   initialChannel: newChannel,
                   onSave: saveWorkspace,
@@ -1271,13 +1293,17 @@ window.__ModuleLoader__.load({
                   },
                 },
                 h('option', { value: '' }, t('pickFromWorkspaces')),
-                ...registeredWorkspaces.map((entry) =>
-                  h(
-                    'option',
-                    { key: entry.id || entry.path, value: entry.path },
-                    entry.title === '' ? entry.path : `${entry.title} — ${entry.path}`,
+                // 图二需求：已经配过提示词档的工作区不再出现在"新增"下拉里，
+                // 免得选到已有的再建一次（那会走进"编辑"路径，容易误解）。
+                ...registeredWorkspaces
+                  .filter((entry) => !promptState.workspaces.some((workspace) => workspace.path === entry.path))
+                  .map((entry) =>
+                    h(
+                      'option',
+                      { key: entry.id || entry.path, value: entry.path },
+                      entry.title === '' ? entry.path : `${entry.title} — ${entry.path}`,
+                    ),
                   ),
-                ),
               )
             : null,
           // ② 也可以手输，或用宿主原生选择器挑任意目录。

@@ -74,6 +74,14 @@ check(
 )
 check('四个编辑区各自独立（无 paneTab 残留）', !src.includes('paneTab'))
 check(
+  '层级下拉显示工作区名称（0.3.8）',
+  src.includes('workspaceLabel(') && src.includes("t('layerPicker')") && src.includes("title === '' ? entry.path"),
+)
+check(
+  '新增下拉过滤掉已配置的工作区（0.3.8）',
+  src.includes('!promptState.workspaces.some((workspace) => workspace.path === entry.path)'),
+)
+check(
   '新增工作区档只填路径即可（0.3.6 修）',
   !src.includes("if (path === '' || prompt === '')") && src.includes("if (path === '') return Promise.resolve(false)"),
 )

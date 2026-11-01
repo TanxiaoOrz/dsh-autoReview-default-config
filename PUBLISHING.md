@@ -3,7 +3,7 @@
 > **首发执行计划**（逐条照着做、带勾选框的那种）见 [RELEASE-PLAN.md](./RELEASE-PLAN.md)。
 > 本文是**长期维护手册**：安装、验证、四级回退、发布规格。
 >
-> 适用版本：`dsh-auto-review-custom@0.3.7`，适配宿主 `0.2.0-rc.2`
+> 适用版本：`dsh-auto-review-custom@0.3.8`，适配宿主 `0.2.0-rc.2`
 > 本文所有命令都在 **Windows + PowerShell** 下验证过。
 
 ---
