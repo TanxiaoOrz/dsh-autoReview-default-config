@@ -983,15 +983,23 @@ window.__ModuleLoader__.load({
       const saveWorkspaceGrants = (path, text) => run(() => promptApi.writeGrants('workspace', path, text))
       const confirmWorkspaceGrants = (path) => run(() => promptApi.confirmGrants('workspace', path), undefined, 'grantsConfirmed')
 
+      /**
+       * 新增/登记一个工作区档。
+       *
+       * ⚠️ **只填路径也能建**（0.3.6 修）：提示词留空时后端只建目录 + meta.json，
+       * 不再要求先写限制事项——否则「只想先加一条允许事项」根本无从下手。
+       * 建完直接把设置页的层级切到它，省得人去下拉里再找一次。
+       */
       const addWorkspace = () => {
         const path = newPath.trim()
         const prompt = newPrompt.trim()
-        if (path === '' || prompt === '') return Promise.resolve(false)
+        if (path === '') return Promise.resolve(false)
         return run(
           () => promptApi.writeWorkspace(path, prompt),
           () => {
             setNewPath('')
             setNewPrompt('')
+            setSettingsScope(path)
           },
         )
       }

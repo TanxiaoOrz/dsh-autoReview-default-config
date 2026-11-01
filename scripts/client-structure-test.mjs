@@ -74,6 +74,14 @@ check(
 )
 check('四个编辑区各自独立（无 paneTab 残留）', !src.includes('paneTab'))
 check(
+  '新增工作区档只填路径即可（0.3.6 修）',
+  !src.includes("if (path === '' || prompt === '')") && src.includes("if (path === '') return Promise.resolve(false)"),
+)
+check(
+  '新增后自动切到该层级',
+  src.includes('setSettingsScope(path)'),
+)
+check(
   '设置页有层级选择，且只显示选中层级（0.3.5）',
   src.includes('settingsScope') && src.includes("entry.path === settingsScope") && src.includes("setSettingsScope('global')"),
 )

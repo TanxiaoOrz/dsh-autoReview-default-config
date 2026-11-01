@@ -16,9 +16,11 @@ import {
   listWorkspacePrompts,
   readAllPrompts,
   readGlobalPrompt,
+  readWorkspaceGrants,
   removeWorkspacePrompt,
   workspaceDirName,
   writeGlobalPrompt,
+  writeWorkspaceGrants,
   writeWorkspacePrompt,
 } from '../lib/prompt-store.js'
 
@@ -169,6 +171,35 @@ heading('workspaceDirName')
   const b = workspaceDirName('d:\\work\\alpha')
   check('同路径大小写不同但哈希一致', a === b, `${a} vs ${b}`)
   check('不同路径不同名', workspaceDirName('D:\\work\\alpha') !== workspaceDirName('D:\\work\\beta'))
+}
+
+// ── 11. 清空限制事项不删档（0.3.6 修）──────────────────────────────────
+heading('清空限制事项不删档')
+{
+  const ws = 'D:\\work\\gamma'
+  const dirName = writeWorkspacePrompt(root, ws, 'gamma 的限制事项')
+  writeWorkspaceGrants(root, ws, '允许写入 D:\\out\\gamma。')
+  const dir = join(root, 'prompts', 'workspace', dirName)
+
+  check('清空前目录存在', existsSync(dir))
+  check('清空前允许事项存在', existsSync(join(dir, 'grants.md')))
+
+  // 清空限制事项
+  const same = writeWorkspacePrompt(root, ws, '')
+  check('清空后仍是同一个档名', same === dirName, `${same} vs ${dirName}`)
+  check('目录仍在', existsSync(dir))
+  check('meta.json 仍在', existsSync(join(dir, 'meta.json')))
+  check('允许事项仍在（没被一起删掉）', existsSync(join(dir, 'grants.md')))
+  check('限制事项已清空', !existsSync(join(dir, 'note.md')))
+  check(
+    '仍能在列表里看到该档（限制为空）',
+    listWorkspacePrompts(root).some((x) => x.name === dirName && x.prompt === ''),
+  )
+  check('允许事项内容可读回', readWorkspaceGrants(root, ws).text.includes('gamma'))
+
+  // 删整档仍然只走 removeWorkspacePrompt
+  check('removeWorkspacePrompt 能删整档', removeWorkspacePrompt(root, dirName) === true)
+  check('删后目录消失', !existsSync(dir))
 }
 
 rmSync(root, { recursive: true, force: true })
