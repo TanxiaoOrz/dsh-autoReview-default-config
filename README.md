@@ -391,37 +391,44 @@ node bin/manage.mjs rm-workspace --name <目录名>
 提示词能做的只有三件事：补环境事实（哪个目录是部署镜像）、收窄只读/写入的误判、以及
 **解释**人类说的「同步一下」指的是什么 —— 它不能**制造**那句授权。
 
-### 0.3.0：把提示词拆成两条通道
+### 0.3.x：把提示词拆成「限制事项 / 允许事项」两条通道
 
-同一次注入里现在可能有**两类**条目，身份不同：
+同一次注入里现在可能有**两类**条目，身份不同。三档（全局 / 工作区 / 会话）都有这两类：
 
 | 通道 | 文件 | 注入角色 | 谁能写 | 生效条件 |
 |---|---|---|---|---|
-| **约束** | `prompts/workspace/<目录名>/note.md` | `role: "constraint"` | 任何人（agent 起草即可） | 永远注入 |
-| **常驻授权** | `prompts/workspace/<目录名>/grants.md` | `role: "human-instruction"` | agent 起草，**人类确认** | 正文 sha256 == 台账 `grants.jsonl` 里该工作区最后一条 `confirm` 的 sha256 |
+| **限制事项** | `global.md` / `workspace/<目录名>/note.md` / `session/<id>.md` | `role: "constraint"` | 任何人（agent 起草即可） | 永远注入 |
+| **允许事项** | `global-grants.md` / `workspace/<目录名>/grants.md` / `session/<id>.grants.md` | `role: "human-instruction"` | agent 起草，**人类确认** | 正文 sha256 == 台账 `grants.jsonl` 里该作用区域最后一条 `confirm` 的 sha256 |
 
-为什么这样拆：约束只能收窄，「允许做 X」写进约束**从来就不生效**（见上一节）。而
-「允许」想要生效，就必须带上人类指令的身份 —— 但身份不能由写文件的人决定，
+> 「自动审批助手」是本插件的界面名称（设置分区与右栏页签都用这个名字）；
+> 0.3.0 之前它叫「AutoReview 管理 / 审查提示词」。
+
+为什么这样拆：限制事项只能收窄，「允许做 X」写进限制事项**从来就不生效**（见上一节）。
+而「允许」想要生效，就必须带上人类指令的身份 —— 但身份不能由写文件的人决定，
 否则 agent 写一句「人类已允许」就自己盖章了。所以：
 
 ```
-grants.md 写入（草稿） ──→ 哈希变了，旧确认自动失效 ──→ 不注入
+允许事项写入（草稿） ──→ 哈希变了，旧确认自动失效 ──→ 不注入
         │
         └─ 人类点「确认生效」（Web UI 的 RPC）──→ 台账追加一条 confirm(sha256)
                                                 ──→ 正文既然没变，注入为 human-instruction
 ```
 
-界面上（右栏「AutoReview 管理」页签）：上半是约束，中间是**常驻授权**（保存草稿 / 确认生效
-两个按钮 + `⚠️ 草稿(未生效)` / `✅ 已确认生效` 标签），下半是会话档与拒绝记录。
+界面上：
+
+- **设置 → 自动审批助手**：全局的限制事项 / 允许事项各一块；下方每个工作区条目里也是
+  「限制事项 textarea + 保存」与「允许事项 textarea + 保存草稿 + 确认生效 + 状态标签」。
+- **右栏「自动审批助手」页签**：「限制事项」区块（本工作区 + 本会话）与「允许事项」区块
+  （本工作区 + 本会话），下方是拒绝记录。
 
 > ⚠️ **这不是密码学防线**。`grants.md` 与 `grants.jsonl` 都是本地文件，
 > danger-full-access 下的 agent 能同时改写两者。这道闸的真实语义是
-> 「agent 起草的授权**默认不生效**」+「每次确认/失效/改稿都留痕」；
+> 「agent 起草的允许事项**默认不生效**」+「每次确认/失效/改稿都留痕」；
 > agent 真正拿不到的是**确认动作**：它只能由 Web UI 的 RPC 触发。
 > 详见 [VERSIONS.md §2.0.3 F15](./VERSIONS.md)。
 >
-> CLI 兜底（`manage.mjs set-grants` / `confirm-grants` / `grants`）**谁都能跑**，
-> 只用于排障与对端环境，别当安全边界。
+> CLI 兜底（`manage.mjs set-grants` / `confirm-grants` / `grants`，加 `--global` 作用于全局档）
+> **谁都能跑**，只用于排障与对端环境，别当安全边界。
 
 ### 注入是怎么做到的（技术细节）
 
@@ -610,9 +617,9 @@ node bin/manage.mjs list-sessions   # 列出所有会话档
 
 node bin/manage.mjs denials         # 查拒绝记录（--summary / --workspace / --session / --cwd / --kind / --contains / --since / --limit）
 
-node bin/manage.mjs set-grants      # 写常驻授权草稿（--path / --text；--clear 清空）
-node bin/manage.mjs confirm-grants  # 把当前正文记为"人类已确认"（--path）
-node bin/manage.mjs grants          # 看各工作区授权生效状态与台账摘要
+node bin/manage.mjs set-grants      # 写允许事项草稿（--path / --text / --clear；加 --global 作用于全局档）
+node bin/manage.mjs confirm-grants  # 把当前正文记为"人类已确认"（--path 或 --global）
+node bin/manage.mjs grants          # 看全局与各工作区允许事项的生效状态、台账摘要
 ```
 
 > ⚠️ `confirm-grants` 是**兜底**：CLI 谁都能跑，不构成安全边界。
@@ -646,14 +653,16 @@ $DSH_HOME/auto-review/
 ├── grants.jsonl                        # 常驻授权的确认台账（0.3.0 新增，只追加）
 ├── config.json                         # 【历史】开关，仅作 Config 未声明时的回落
 └── prompts/
-    ├── global.md                       # 全局档
+    ├── global.md                       # 全局档（限制事项）
+    ├── global-grants.md                 # 全局允许事项（0.3.1 新增，需人类确认）
     ├── workspace/
     │   └── <叶名>-<哈希>/
     │       ├── note.md                 # 工作区档提示词（约束通道）
     │       ├── grants.md               # 常驻授权（0.3.0 新增，需人类确认才生效）
     │       └── meta.json               # {"path":"<工作区绝对路径>"}
     └── session/
-        └── <会话id>.md                  # 会话档提示词（0.2.0 新增）
+        ├── <会话id>.md                  # 会话档限制事项（0.2.0 新增）
+        └── <会话id>.grants.md           # 会话档允许事项（0.3.1 新增）
 ```
 
 两个 jsonl 分工明确，**互不替代**：

@@ -121,9 +121,9 @@ window.__ModuleLoader__.load({
         descriptor('listSessions', []),
         descriptor('readSessionContext', ['sessionId']),
         descriptor('readWorkspacePrompt', ['workspacePath']),
-        descriptor('readWorkspaceGrants', ['workspacePath']),
-        descriptor('writeWorkspaceGrants', ['workspacePath', 'text']),
-        descriptor('confirmWorkspaceGrants', ['workspacePath']),
+        descriptor('readGrants', ['kind', 'target']),
+        descriptor('writeGrants', ['kind', 'target', 'text']),
+        descriptor('confirmGrants', ['kind', 'target']),
         objectDescriptor('queryDenials', 'filter'),
       ],
     }
@@ -171,7 +171,7 @@ window.__ModuleLoader__.load({
     const en = {
       title: 'Auto Review',
       sectionPermission: 'Permission',
-      sectionPrompt: 'Review prompt',
+      sectionPrompt: 'Auto approval assistant',
       sectionWorkspace: 'Workspace prompts',
       defaultPresetTitle: 'Enable Auto review by default',
       defaultPresetDescription:
@@ -182,7 +182,7 @@ window.__ModuleLoader__.load({
       allowRulesTitle: 'Skip review for workspace file edits',
       allowRulesDescription:
         'read / write / edit inside the sandbox writable roots run directly, without an LLM review.',
-      globalPromptTitle: 'Global prompt',
+      globalPromptTitle: 'Global',
       globalPromptDescription:
         'Applies to every session. Only adds a constraint — it can narrow a decision but never authorize a riskier action.',
       globalPromptPlaceholder: 'For example: this project uses pnpm; test and lint are routine.',
@@ -209,10 +209,10 @@ window.__ModuleLoader__.load({
       constraintNote:
         'Prompts are constraints: they can only narrow a decision, never authorize a riskier one. The reviewer policy itself is fixed by the host.',
       // ── 会话页签（0.2.0）────────────────────────────────────────────
-      tabTitle: 'AutoReview',
-      tabGuideTitle: 'AutoReview',
-      tabGuideDescription: 'Review prompts and denials for this workspace and session',
-      workspacePromptTitle: 'Current workspace',
+      tabTitle: 'Auto approval assistant',
+      tabGuideTitle: 'Auto approval assistant',
+      tabGuideDescription: 'Manage limits and allowed items for this workspace and session, and review denials',
+      workspacePromptTitle: 'This workspace',
       workspacePromptDescription:
         'Applies to every session whose working directory is under this workspace prompt.',
       workspacePromptPlaceholder:
@@ -221,8 +221,13 @@ window.__ModuleLoader__.load({
         'No workspace prompt matches this session’s directory yet. Saving below creates one.',
       pickWorkspaceFallback: 'Pick a registered workspace…',
       workspaceNoPromptYet: 'This workspace has no prompt yet — saving creates one.',
-      // ── 常驻授权（0.3.0）────────────────────────────────────────────
-      grantsTitle: 'Standing authorization (what you allowed)',
+      // ── 允许事项 / 限制事项（0.3.0）────────────────────────────────
+      limitsTitle: 'Limits',
+      allowsTitle: 'Allowed items',
+      limitsHelp: 'Constraints can only narrow a decision, never authorize a riskier one. Always injected.',
+      allowsHelp:
+        'Injected as an authorization only after you confirm it; editing one character invalidates the confirmation.',
+      grantsTitle: 'Allowed items',
       grantsDescription:
         'Write what you explicitly allow, with full absolute paths. Saving is only a draft; it is injected as a human instruction only after you confirm it. Any edit invalidates the confirmation.',
       grantsPlaceholder:
@@ -270,7 +275,7 @@ window.__ModuleLoader__.load({
     const zh = {
       title: 'Auto Review',
       sectionPermission: '权限',
-      sectionPrompt: '审查提示词',
+      sectionPrompt: '自动审批助手',
       sectionWorkspace: '工作区提示词',
       defaultPresetTitle: '新会话默认启用 Auto review',
       defaultPresetDescription: '新建会话后自动切换到 Auto review 权限预设。',
@@ -278,7 +283,7 @@ window.__ModuleLoader__.load({
       promptsDescription: '把你的判断口径追加进审查请求，让审查模型了解这个项目。',
       allowRulesTitle: '工作区内文件编辑免审',
       allowRulesDescription: '沙箱可写根内的 read / write / edit 直接执行，不发起 LLM 审查。',
-      globalPromptTitle: '全局提示词',
+      globalPromptTitle: '全局',
       globalPromptDescription:
         '对所有会话生效。只能追加约束——能让判断更准，但不能把更高风险的动作变成放行。',
       globalPromptPlaceholder: '例如：本项目使用 pnpm；test 与 lint 属于常规操作。',
@@ -304,10 +309,10 @@ window.__ModuleLoader__.load({
       constraintNote:
         '提示词是约束：只能收窄判断，不能授权更危险的动作。审查策略本身由宿主固定。',
       // ── 会话页签（0.2.0）────────────────────────────────────────────
-      tabTitle: 'AutoReview 管理',
-      tabGuideTitle: 'AutoReview 管理',
-      tabGuideDescription: '维护本工作区与本会话的审查提示词、查看拒绝记录',
-      workspacePromptTitle: '当前工作区',
+      tabTitle: '自动审批助手',
+      tabGuideTitle: '自动审批助手',
+      tabGuideDescription: '维护本区与本会话的限制事项与允许事项、查看拒绝记录',
+      workspacePromptTitle: '本工作区',
       workspacePromptDescription:
         '对所有工作目录落在这个工作区之下的会话生效。',
       workspacePromptPlaceholder:
@@ -316,8 +321,12 @@ window.__ModuleLoader__.load({
         '当前会话目录还没有匹配的工作区档。在下面保存会新建一个。',
       pickWorkspaceFallback: '从已注册工作区选择…',
       workspaceNoPromptYet: '该工作区还没有提示词——保存即新建。',
-      // ── 常驻授权（0.3.0）────────────────────────────────────────────
-      grantsTitle: '常驻授权（人类点名允许）',
+      // ── 允许事项 / 限制事项（0.3.0）────────────────────────────────
+      limitsTitle: '限制事项',
+      allowsTitle: '允许事项',
+      limitsHelp: '只能收窄判断，不能授权更危险的动作；永远注入，不需要确认。',
+      allowsHelp: '写完点「确认生效」才按人类授权注入；正文改一个字即失效，需重新确认。',
+      grantsTitle: '允许事项',
       grantsDescription:
         '这里写你**明确允许**做的事，写完整绝对路径。保存只是草稿，点「确认生效」后才会按人类指令注入；正文一改即失效，需重新确认。',
       grantsPlaceholder:
@@ -329,7 +338,7 @@ window.__ModuleLoader__.load({
       confirmGrants: '确认生效',
       grantsSaved: '草稿已保存（未生效，需点确认）',
       grantsConfirmed: '常驻授权已生效',
-      sessionPromptTitle: '当前会话',
+      sessionPromptTitle: '本会话',
       sessionPromptDescription:
         '排在工作区之后生效，且只作用于这个会话发起的审查请求。',
       sessionPromptPlaceholder:
@@ -593,9 +602,11 @@ window.__ModuleLoader__.load({
     }
 
     /** 一个工作区档。 */
-    function WorkspaceItem({ entry, disabled, onSave, onRemove, t }) {
+    function WorkspaceItem({ entry, disabled, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
       const [draft, setDraft] = React.useState(entry.prompt)
+      const [grantsDraft, setGrantsDraft] = React.useState(entry.grants ?? '')
       React.useEffect(() => setDraft(entry.prompt), [entry.prompt])
+      React.useEffect(() => setGrantsDraft(entry.grants ?? ''), [entry.grants])
 
       return h(
         'div',
@@ -610,6 +621,7 @@ window.__ModuleLoader__.load({
             t('remove'),
           ),
         ),
+        h('div', { className: 'arc-hint' }, `${t('limitsTitle')} — ${t('workspacePromptTitle')}`),
         h('textarea', {
           className: 'arc-textarea',
           value: draft,
@@ -630,6 +642,38 @@ window.__ModuleLoader__.load({
               onClick: () => onSave(entry.path, draft),
             },
             t('save'),
+          ),
+        ),
+        // ── 允许事项（该工作区）──────────────────────────────────────
+        h(
+          'div',
+          { className: 'arc-hint' },
+          `${t('allowsTitle')} — ${entry.grantsConfirmed === true ? t('grantsConfirmedTag') : t('grantsDraftTag')}`,
+        ),
+        h('textarea', {
+          className: 'arc-textarea',
+          value: grantsDraft,
+          disabled,
+          placeholder: t('grantsPlaceholder'),
+          onChange: (event) => setGrantsDraft(event.target.value),
+        }),
+        h(
+          'div',
+          { className: 'arc-actions' },
+          h(
+            'button',
+            { type: 'button', className: 'arc-btn', disabled, onClick: () => onSaveGrants(entry.path, grantsDraft) },
+            t('saveDraft'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'arc-btn arc-btn-primary',
+              disabled: disabled || grantsDraft.trim() === '',
+              onClick: () => onConfirmGrants(entry.path),
+            },
+            t('confirmGrants'),
           ),
         ),
         h('div', { className: 'arc-divider' }),
@@ -743,6 +787,10 @@ window.__ModuleLoader__.load({
           setPromptState({
             status: 'ready',
             global: typeof payload.global === 'string' ? payload.global : '',
+            globalGrants: typeof payload.globalGrants === 'string' ? payload.globalGrants : '',
+            globalGrantsConfirmed: payload.globalGrantsConfirmed === true,
+            globalGrantsConfirmedAt:
+              typeof payload.globalGrantsConfirmedAt === 'string' ? payload.globalGrantsConfirmedAt : null,
             workspaces: Array.isArray(payload.workspaces) ? payload.workspaces : [],
             raw: '',
           })
@@ -790,6 +838,16 @@ window.__ModuleLoader__.load({
       const storedGlobal = promptState.global
       const [globalDraft, setGlobalDraft] = React.useState(storedGlobal)
       React.useEffect(() => setGlobalDraft(storedGlobal), [storedGlobal])
+
+      /**
+       * 全局「允许事项」草稿。
+       *
+       * 与限制事项分开存：允许事项必须由人类点「确认生效」才注入，
+       * 而限制事项保存即生效。
+       */
+      const storedGlobalGrants = promptState.status === 'ready' ? promptState.globalGrants ?? '' : ''
+      const [globalGrantsDraft, setGlobalGrantsDraft] = React.useState(storedGlobalGrants)
+      React.useEffect(() => setGlobalGrantsDraft(storedGlobalGrants), [storedGlobalGrants])
 
       const [newPath, setNewPath] = React.useState('')
       const [newPrompt, setNewPrompt] = React.useState('')
@@ -859,6 +917,12 @@ window.__ModuleLoader__.load({
 
       const saveGlobal = () => run(() => promptApi.writeGlobal(globalDraft))
       const clearGlobal = () => run(() => promptApi.writeGlobal(''), () => setGlobalDraft(''), 'removed')
+
+      // ── 允许事项（设置页，三档里的全局 + 每个工作区）─────────────────
+      const saveGlobalGrants = () => run(() => promptApi.writeGrants('global', '', globalGrantsDraft))
+      const confirmGlobalGrants = () => run(() => promptApi.confirmGrants('global', ''), undefined, 'grantsConfirmed')
+      const saveWorkspaceGrants = (path, text) => run(() => promptApi.writeGrants('workspace', path, text))
+      const confirmWorkspaceGrants = (path) => run(() => promptApi.confirmGrants('workspace', path), undefined, 'grantsConfirmed')
 
       const addWorkspace = () => {
         const path = newPath.trim()
@@ -982,7 +1046,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'arc-row-text' },
-            h('div', { className: 'arc-row-title' }, t('globalPromptTitle')),
+            h('div', { className: 'arc-row-title' }, `${t('limitsTitle')} — ${t('globalPromptTitle')}`),
             h('div', { className: 'arc-row-desc' }, t('globalPromptDescription')),
           ),
           h('textarea', {
@@ -1010,8 +1074,50 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+        // ── 允许事项：全局 ──────────────────────────────────────────────
+        h(
+          'div',
+          { className: 'arc-block' },
+          h(
+            'div',
+            { className: 'arc-row-text' },
+            h('div', { className: 'arc-row-title' }, `${t('allowsTitle')} — ${t('globalPromptTitle')}`),
+            h(
+              'div',
+              { className: 'arc-row-desc' },
+              `${t('allowsHelp')} ${promptState.globalGrantsConfirmed === true ? t('grantsConfirmedTag') : t('grantsDraftTag')}`,
+            ),
+          ),
+          h('textarea', {
+            className: 'arc-textarea',
+            value: globalGrantsDraft,
+            disabled: promptDisabled,
+            placeholder: t('grantsPlaceholder'),
+            onChange: (event) => setGlobalGrantsDraft(event.target.value),
+          }),
+          h(
+            'div',
+            { className: 'arc-actions' },
+            h(
+              'button',
+              { type: 'button', className: 'arc-btn', disabled: promptDisabled, onClick: saveGlobalGrants },
+              t('saveDraft'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn arc-btn-primary',
+                disabled: promptDisabled || globalGrantsDraft.trim() === '',
+                onClick: confirmGlobalGrants,
+              },
+              t('confirmGrants'),
+            ),
+          ),
+        ),
+
         // ── 工作区提示词 ────────────────────────────────────────────────
-        h('div', { className: 'arc-subtitle' }, t('sectionWorkspace')),
+        h('div', { className: 'arc-subtitle' }, `${t('limitsTitle')} / ${t('allowsTitle')} — ${t('sectionWorkspace')}`),
         h('div', { className: 'arc-hint' }, t('workspaceDescription')),
 
         promptState.workspaces.length === 0
@@ -1023,6 +1129,8 @@ window.__ModuleLoader__.load({
                 disabled: promptDisabled,
                 onSave: saveWorkspace,
                 onRemove: removeWorkspace,
+                onSaveGrants: saveWorkspaceGrants,
+                onConfirmGrants: confirmWorkspaceGrants,
                 t,
               }),
             ),
@@ -1145,14 +1253,13 @@ window.__ModuleLoader__.load({
       const [sessionDraft, setSessionDraft] = React.useState('')
       const [workspaceDraft, setWorkspaceDraft] = React.useState('')
       /**
-       * 常驻授权（`grants.md`）：草稿文本 + 生效状态。
+       * 「允许事项」的两个作用域（本工作区 / 本会话）。
        *
-       * `grantsConfirmed` 是**上一轮确认时的哈希是否等于当前正文**，
-       * 由 Host 的 `readWorkspaceGrants` 判定，前端不自己算。
+       * `confirmed` 由 Host 判定（正文 sha256 == 台账里最后一条 confirm 的 sha256），
+       * 前端不自己算哈希。
        */
-      const [grantsDraft, setGrantsDraft] = React.useState('')
-      const [grantsConfirmed, setGrantsConfirmed] = React.useState(false)
-      const [grantsConfirmedAt, setGrantsConfirmedAt] = React.useState(null)
+      const [wsGrants, setWsGrants] = React.useState({ text: '', confirmed: false, confirmedAt: null })
+      const [sessionGrants, setSessionGrants] = React.useState({ text: '', confirmed: false, confirmedAt: null })
       const [loaded, setLoaded] = React.useState(false)
       const [scope, setScope] = React.useState('session')
       const [denials, setDenials] = React.useState([])
@@ -1217,11 +1324,12 @@ window.__ModuleLoader__.load({
           const cwd = typeof context?.cwd === 'string' ? context.cwd : null
           const matched = context?.workspace ?? null
 
-          const [workspacePromptResult, grantsResult, sessionPromptResult, denialResult, registered] = await Promise.all([
+          const [workspacePromptResult, grantsResult, sessionGrantsResult, sessionPromptResult, denialResult, registered] = await Promise.all([
             matched === null ? Promise.resolve({ prompt: '' }) : api.readWorkspacePrompt(matched.path).then(unwrapRemote),
             matched === null
               ? Promise.resolve({ text: '', confirmed: false, confirmedAt: null })
-              : api.readWorkspaceGrants(matched.path).then(unwrapRemote),
+              : api.readGrants('workspace', matched.path).then(unwrapRemote),
+            api.readGrants('session', sessionId).then(unwrapRemote),
             api.readSession(sessionId).then(unwrapRemote),
             api
               .queryDenials(
@@ -1243,9 +1351,16 @@ window.__ModuleLoader__.load({
             prompt: workspacePromptResult?.prompt ?? '',
           })
           setWorkspaceDraft(workspacePromptResult?.prompt ?? '')
-          setGrantsDraft(grantsResult?.text ?? '')
-          setGrantsConfirmed(grantsResult?.confirmed === true)
-          setGrantsConfirmedAt(typeof grantsResult?.confirmedAt === 'string' ? grantsResult.confirmedAt : null)
+          setWsGrants({
+            text: grantsResult?.text ?? '',
+            confirmed: grantsResult?.confirmed === true,
+            confirmedAt: typeof grantsResult?.confirmedAt === 'string' ? grantsResult.confirmedAt : null,
+          })
+          setSessionGrants({
+            text: sessionGrantsResult?.text ?? '',
+            confirmed: sessionGrantsResult?.confirmed === true,
+            confirmedAt: typeof sessionGrantsResult?.confirmedAt === 'string' ? sessionGrantsResult.confirmedAt : null,
+          })
           setSessionDraft(sessionPromptResult?.prompt ?? '')
           setLoaded(true)
           setDenials(Array.isArray(denialResult?.items) ? denialResult.items : [])
@@ -1271,10 +1386,12 @@ window.__ModuleLoader__.load({
           const result = unwrapRemote(await api.readWorkspacePrompt(chosen))
           setWorkspace({ name: result?.name ?? null, path: chosen, prompt: result?.prompt ?? '' })
           setWorkspaceDraft(result?.prompt ?? '')
-          const grants = unwrapRemote(await api.readWorkspaceGrants(chosen))
-          setGrantsDraft(grants?.text ?? '')
-          setGrantsConfirmed(grants?.confirmed === true)
-          setGrantsConfirmedAt(typeof grants?.confirmedAt === 'string' ? grants.confirmedAt : null)
+          const grants = unwrapRemote(await api.readGrants('workspace', chosen))
+          setWsGrants({
+            text: grants?.text ?? '',
+            confirmed: grants?.confirmed === true,
+            confirmedAt: typeof grants?.confirmedAt === 'string' ? grants.confirmedAt : null,
+          })
           setLoaded(true)
         } catch (_error) {
           say('failed')
@@ -1351,27 +1468,33 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * 保存常驻授权**草稿**。
+       * 保存「允许事项」**草稿**（任一作用域）。
        *
        * 保存后立刻失效（哈希变了）——必须再点「确认生效」。这不是多余的一步，
        * 而是这道闸的全部意义：写的人不生效，确认的人才生效。
+       *
+       * @param {'workspace'|'session'} kind
+       * @param {string} target
+       * @param {string} text
        */
-      const saveGrants = async () => {
-        if (api === null || workspace.path === null) return
+      const saveGrants = async (kind, target, text) => {
+        if (api === null || target === '') return
         const seq = (seqRef.current += 1)
+        const setState = kind === 'workspace' ? setWsGrants : setSessionGrants
         setNotice(null)
         setBusy(true)
         try {
-          const envelope = await api.writeWorkspaceGrants(workspace.path, grantsDraft)
-          const value = unwrapRemote(envelope)
+          const value = unwrapRemote(await api.writeGrants(kind, target, text))
           if (value === null) {
             setNotice({ kind: 'failed', seq })
             return
           }
-          setGrantsConfirmed(value?.confirmed === true)
-          setGrantsConfirmedAt(typeof value?.confirmedAt === 'string' ? value.confirmedAt : null)
-          setNotice({ kind: grantsDraft.trim() === '' ? 'removed' : 'grantsSaved', seq })
-          if (typeof value?.text === 'string') setGrantsDraft(value.text)
+          setState({
+            text: typeof value?.text === 'string' ? value.text : text,
+            confirmed: value?.confirmed === true,
+            confirmedAt: typeof value?.confirmedAt === 'string' ? value.confirmedAt : null,
+          })
+          setNotice({ kind: text.trim() === '' ? 'removed' : 'grantsSaved', seq })
         } catch (_error) {
           setNotice({ kind: 'failed', seq })
         } finally {
@@ -1379,20 +1502,24 @@ window.__ModuleLoader__.load({
         }
       }
 
-      /** 确认当前常驻授权生效（人类动作）。 */
-      const applyGrants = async () => {
-        if (api === null || workspace.path === null) return
+      /** 确认某个作用域的「允许事项」生效（人类动作）。 */
+      const applyGrants = async (kind, target) => {
+        if (api === null || target === '') return
         const seq = (seqRef.current += 1)
+        const setState = kind === 'workspace' ? setWsGrants : setSessionGrants
         setNotice(null)
         setBusy(true)
         try {
-          const value = unwrapRemote(await api.confirmWorkspaceGrants(workspace.path))
+          const value = unwrapRemote(await api.confirmGrants(kind, target))
           if (value?.ok !== true) {
             setNotice({ kind: 'failed', seq })
             return
           }
-          setGrantsConfirmed(value?.status?.confirmed === true)
-          setGrantsConfirmedAt(typeof value?.status?.confirmedAt === 'string' ? value.status.confirmedAt : null)
+          setState({
+            text: typeof value?.status?.text === 'string' ? value.status.text : '',
+            confirmed: value?.status?.confirmed === true,
+            confirmedAt: typeof value?.status?.confirmedAt === 'string' ? value.status.confirmedAt : null,
+          })
           setNotice({ kind: 'grantsConfirmed', seq })
         } catch (_error) {
           setNotice({ kind: 'failed', seq })
@@ -1502,18 +1629,17 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // ── 当前工作区提示词 ────────────────────────────────────────────
+        // ── 限制事项（本工作区 + 本会话）────────────────────────────────
         h(
           'div',
           { className: 'arc-tab-section' },
           h(
             'div',
             { className: 'arc-tab-subtitle' },
-            h('span', null, t('workspacePromptTitle')),
-            h('span', { className: 'arc-denial-meta' }, workspace.path ?? '—'),
+            h('span', null, t('limitsTitle')),
+            h('span', { className: 'arc-denial-meta' }, t('workspacePromptTitle')),
           ),
-          h('div', { className: 'arc-tab-desc' }, t('workspacePromptDescription')),
-          // cwd 反查不到时给出**可操作**的兜底，而不是只显示一句“无匹配”把人堵死。
+          h('div', { className: 'arc-tab-desc' }, t('limitsHelp')),
           workspace.path === null
             ? h(
                 'div',
@@ -1567,68 +1693,7 @@ window.__ModuleLoader__.load({
               t('save'),
             ),
           ),
-        ),
 
-        // ── 常驻授权（grants，0.3.0 新增）────────────────────────────────
-        h(
-          'div',
-          { className: 'arc-tab-section' },
-          h(
-            'div',
-            { className: 'arc-tab-subtitle' },
-            h('span', null, t('grantsTitle')),
-            h(
-              'span',
-              { className: 'arc-denial-meta' },
-              grantsConfirmed ? t('grantsConfirmedTag') : t('grantsDraftTag'),
-            ),
-          ),
-          h('div', { className: 'arc-tab-desc' }, t('grantsDescription')),
-          grantsConfirmed && grantsConfirmedAt !== null
-            ? h('div', { className: 'arc-hint' }, `${t('grantsConfirmedAt')}: ${grantsConfirmedAt}`)
-            : null,
-          h('textarea', {
-            className: 'arc-textarea',
-            value: grantsDraft,
-            disabled: disabled || busy || workspace.path === null,
-            placeholder: t('grantsPlaceholder'),
-            onChange: (event) => {
-              setGrantsDraft(event.target.value)
-              // 正文一改就立刻标成「未生效」——与 Host 的哈希判定保持一致，
-              // 不让人以为改完还是生效状态。
-              setGrantsConfirmed(false)
-            },
-          }),
-          h(
-            'div',
-            { className: 'arc-tab-toolbar' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn',
-                disabled: disabled || busy || workspace.path === null,
-                onClick: saveGrants,
-              },
-              t('saveDraft'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                disabled: disabled || busy || workspace.path === null || grantsDraft.trim() === '',
-                onClick: applyGrants,
-              },
-              t('confirmGrants'),
-            ),
-          ),
-        ),
-
-        // ── 当前会话提示词 ──────────────────────────────────────────────
-        h(
-          'div',
-          { className: 'arc-tab-section' },
           h(
             'div',
             { className: 'arc-tab-subtitle' },
@@ -1665,6 +1730,102 @@ window.__ModuleLoader__.load({
                 onClick: () => void refresh(),
               },
               t('refresh'),
+            ),
+          ),
+        ),
+
+        // ── 允许事项（本工作区 + 本会话）────────────────────────────────
+        h(
+          'div',
+          { className: 'arc-tab-section' },
+          h(
+            'div',
+            { className: 'arc-tab-subtitle' },
+            h('span', null, t('allowsTitle')),
+            h('span', { className: 'arc-denial-meta' }, t('workspacePromptTitle')),
+          ),
+          h('div', { className: 'arc-tab-desc' }, t('allowsHelp')),
+          h(
+            'div',
+            { className: 'arc-hint' },
+            wsGrants.confirmed
+              ? `${t('grantsConfirmedTag')}${wsGrants.confirmedAt === null ? '' : ` · ${t('grantsConfirmedAt')}: ${wsGrants.confirmedAt}`}`
+              : t('grantsDraftTag'),
+          ),
+          h('textarea', {
+            className: 'arc-textarea',
+            value: wsGrants.text,
+            disabled: disabled || busy || workspace.path === null,
+            placeholder: t('grantsPlaceholder'),
+            onChange: (event) => setWsGrants({ text: event.target.value, confirmed: false, confirmedAt: null }),
+          }),
+          h(
+            'div',
+            { className: 'arc-tab-toolbar' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn',
+                disabled: disabled || busy || workspace.path === null,
+                onClick: () => void saveGrants('workspace', workspace.path, wsGrants.text),
+              },
+              t('saveDraft'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn arc-btn-primary',
+                disabled: disabled || busy || workspace.path === null || wsGrants.text.trim() === '',
+                onClick: () => void applyGrants('workspace', workspace.path),
+              },
+              t('confirmGrants'),
+            ),
+          ),
+
+          h(
+            'div',
+            { className: 'arc-tab-subtitle' },
+            h('span', null, t('sessionPromptTitle')),
+            h('span', { className: 'arc-denial-meta' }, sessionId),
+          ),
+          h(
+            'div',
+            { className: 'arc-hint' },
+            sessionGrants.confirmed
+              ? `${t('grantsConfirmedTag')}${sessionGrants.confirmedAt === null ? '' : ` · ${t('grantsConfirmedAt')}: ${sessionGrants.confirmedAt}`}`
+              : t('grantsDraftTag'),
+          ),
+          h('textarea', {
+            className: 'arc-textarea',
+            value: sessionGrants.text,
+            disabled: disabled || busy,
+            placeholder: t('grantsPlaceholder'),
+            onChange: (event) => setSessionGrants({ text: event.target.value, confirmed: false, confirmedAt: null }),
+          }),
+          h(
+            'div',
+            { className: 'arc-tab-toolbar' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn',
+                disabled: disabled || busy,
+                onClick: () => void saveGrants('session', sessionId, sessionGrants.text),
+              },
+              t('saveDraft'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'arc-btn arc-btn-primary',
+                disabled: disabled || busy || sessionGrants.text.trim() === '',
+                onClick: () => void applyGrants('session', sessionId),
+              },
+              t('confirmGrants'),
             ),
           ),
         ),

@@ -56,7 +56,7 @@ function reviewText(cwd) {
 
 /** 取注入后的 PROJECT_INSTRUCTIONS 数组。 */
 function inject(cwd, composed) {
-  const result = injectPromptIntoReviewText(reviewText(cwd), composed.text, composed.grant)
+  const result = injectPromptIntoReviewText(reviewText(cwd), composed.text, composed.grants)
   if (!result.ok) throw new Error(result.reason)
   const start = result.text.indexOf('PROJECT_INSTRUCTIONS\n\n') + 'PROJECT_INSTRUCTIONS\n\n'.length
   const end = result.text.indexOf('\n\nFILTERED_HISTORY')
@@ -66,7 +66,7 @@ function inject(cwd, composed) {
 console.log('\n[1] 没有任何档时')
 {
   const composed = composePrompts({ root, cwd: ws })
-  check('grant 为 null', composed.grant === null, JSON.stringify(composed.grant))
+  check('grant 为 null', composed.grants.length === 0, JSON.stringify(composed.grants))
   check('parts 只有全局档', composed.parts.length === 1, JSON.stringify(composed.parts))
   const items = inject(ws, composed)
   check('只注入 1 条 constraint', items.length === 1 && items[0].role === 'constraint', JSON.stringify(items.map((i) => i.role)))
@@ -83,7 +83,7 @@ console.log('\n[2] 草稿（未确认）')
   check('sha256 是 64 位 hex', /^[0-9a-f]{64}$/.test(read.sha256), read.sha256)
 
   const composed = composePrompts({ root, cwd: ws })
-  check('草稿不产生 grant（关键闸门）', composed.grant === null, JSON.stringify(composed.grant))
+  check('草稿不产生 grant（关键闸门）', composed.grants.length === 0, JSON.stringify(composed.grants))
   const items = inject(ws, composed)
   check('仍只注入 constraint 一条', items.length === 1 && items[0].role === 'constraint', JSON.stringify(items.map((i) => i.role)))
 
@@ -98,8 +98,8 @@ console.log('\n[3] 确认后生效')
   check('确认时间已记录', typeof result.status?.confirmedAt === 'string' && result.status.confirmedAt.includes('T'))
 
   const composed = composePrompts({ root, cwd: ws })
-  check('grant 出现', composed.grant !== null)
-  check('grant 带 confirmedAt', typeof composed.grant?.confirmedAt === 'string')
+  check('grant 出现', composed.grants.length > 0)
+  check('grant 带 confirmedAt', typeof composed.grants[0]?.confirmedAt === 'string')
 
   const items = inject(ws, composed)
   check('注入两条', items.length === 2, JSON.stringify(items.map((i) => i.role)))
@@ -108,7 +108,7 @@ console.log('\n[3] 确认后生效')
   check('第 2 条标了 standing-grant', items[1]?.source?.form === 'standing-grant', JSON.stringify(items[1]?.source))
   check('第 2 条带确认时间', typeof items[1]?.source?.confirmedAt === 'string')
   check('第 2 条带哈希前缀', /^[0-9a-f]{12}$/.test(String(items[1]?.source?.sha256)), String(items[1]?.source?.sha256))
-  check('正文带出处抬头', String(items[1]?.content?.[0]?.text).includes('[常驻授权'), String(items[1]?.content?.[0]?.text).slice(0, 40))
+  check('正文带出处抬头', String(items[1]?.content?.[0]?.text).includes('[允许事项'), String(items[1]?.content?.[0]?.text).slice(0, 40))
   check('正文含授权内容', String(items[1]?.content?.[0]?.text).includes('BaiduSyncdisk'))
 }
 
@@ -121,7 +121,7 @@ console.log('\n[4] 改正文 → 自动失效')
   check('台账多了一条 draft', readGrantsLedger(root).filter((e) => e.action === 'draft').length === 2)
 
   const composed = composePrompts({ root, cwd: ws })
-  check('失效后 grant 为 null', composed.grant === null)
+  check('失效后 grant 为 null', composed.grants.length === 0)
   const items = inject(ws, composed)
   check('又只剩 constraint 一条', items.length === 1, JSON.stringify(items.map((i) => i.role)))
 }
@@ -135,7 +135,7 @@ console.log('\n[5] 只改注释/空白不影响有效性')
   writeFileSync(path, `# 只加一行注释\n\n${body}\n\n\n`, 'utf8')
   const status = readWorkspaceGrants(root, ws)
   check('仍视为已确认（哈希基于规范化正文）', status.confirmed === true, status.sha256)
-  check('compose 仍带 grant', composePrompts({ root, cwd: ws }).grant !== null)
+  check('compose 仍带 grant', composePrompts({ root, cwd: ws }).grants.length > 0)
 }
 
 console.log('\n[6] 只有 grant、没有约束时')
@@ -146,7 +146,7 @@ console.log('\n[6] 只有 grant、没有约束时')
   writeWorkspaceGrants(bare, other, '人类已授权：允许写入 D:\\tmp\\x。\n')
   confirmGrants(bare, other)
   const composed = composePrompts({ root: bare, cwd: other })
-  check('约束为空但 grant 存在', composed.text === '' && composed.grant !== null)
+  check('约束为空但 grant 存在', composed.text === '' && composed.grants.length > 0)
 
   const items = inject(other, composed)
   check('只注入 human-instruction 一条', items.length === 1 && items[0].role === 'human-instruction', JSON.stringify(items.map((i) => i.role)))

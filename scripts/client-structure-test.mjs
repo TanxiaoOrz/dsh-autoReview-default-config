@@ -50,13 +50,17 @@ check('含 listWorkspaces 描述符', src.includes("descriptor('listWorkspaces',
 check('含会话档描述符', src.includes("descriptor('readSession', ['sessionId'])") && src.includes("descriptor('writeSession', ['sessionId', 'text'])"))
 check('含会话上下文描述符', src.includes("descriptor('readSessionContext', ['sessionId'])") && src.includes("descriptor('readWorkspacePrompt', ['workspacePath'])"))
 check(
-  '含常驻授权描述符（0.3.0）',
-  src.includes("descriptor('readWorkspaceGrants', ['workspacePath'])") &&
-    src.includes("descriptor('writeWorkspaceGrants', ['workspacePath', 'text'])") &&
-    src.includes("descriptor('confirmWorkspaceGrants', ['workspacePath'])"),
+  '含允许事项描述符（0.3.0，三档泛化）',
+  src.includes("descriptor('readGrants', ['kind', 'target'])") &&
+    src.includes("descriptor('writeGrants', ['kind', 'target', 'text'])") &&
+    src.includes("descriptor('confirmGrants', ['kind', 'target'])"),
 )
 check(
-  '含常驻授权界面（草稿 / 确认两个按钮 + 状态标签）',
+  '限制事项 / 允许事项两分区齐全',
+  src.includes("t('limitsTitle')") && src.includes("t('allowsTitle')") && src.includes("t('limitsHelp')") && src.includes("t('allowsHelp')"),
+)
+check(
+  '含允许事项界面（草稿 / 确认两个按钮 + 状态标签）',
   src.includes("t('saveDraft')") && src.includes("t('confirmGrants')") && src.includes('applyGrants') && src.includes("t('grantsConfirmedTag')"),
 )
 check('含拒绝查询描述符', src.includes("objectDescriptor('queryDenials', 'filter')"))
@@ -124,8 +128,8 @@ check('子插件自己声明右栏依赖', subInject !== null && subInject[1].in
 check('页签注册用 ctx.plugin 包起来', src.includes('ctx.plugin({'))
 
 heading('AutoReview 管理页签')
-check('页签名称为「AutoReview 管理」', src.includes("tabTitle: 'AutoReview 管理'"))
-check('英文页签名为 AutoReview', src.includes("tabTitle: 'AutoReview'"))
+check('页签名称为「自动审批助手」', src.includes("tabTitle: '自动审批助手'"))
+check('英文页签名为 Auto approval assistant', src.includes("tabTitle: 'Auto approval assistant'"))
 check('页签 id 是包级稳定标识', src.includes("SESSION_TAB_ID = 'dsh-auto-review-custom/session-prompt'"))
 check('注册 sidebar.right.pane.tab', src.includes("name: 'sidebar.right.pane.tab'"))
 check('注册 pane.tab.title', src.includes("name: 'sidebar.right.pane.tab.title'"))
