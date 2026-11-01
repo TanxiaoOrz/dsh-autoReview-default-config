@@ -82,6 +82,13 @@ check(
   src.includes('setSettingsScope(path)'),
 )
 check(
+  '新增工作区可选允许 / 限制（0.3.7）',
+  src.includes("setNewChannel('limits')") &&
+    src.includes("setNewChannel('allows')") &&
+    src.includes("writeGrants('workspace', path, text)") &&
+    src.includes('initialChannel: newChannel'),
+)
+check(
   '设置页有层级选择，且只显示选中层级（0.3.5）',
   src.includes('settingsScope') && src.includes("entry.path === settingsScope") && src.includes("setSettingsScope('global')"),
 )

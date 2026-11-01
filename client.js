@@ -619,11 +619,14 @@ window.__ModuleLoader__.load({
     }
 
     /** 一个工作区档：独立编辑区，区内用 tab 切允许 / 限制（0.3.4）。 */
-    function WorkspaceItem({ entry, disabled, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
+    function WorkspaceItem({ entry, disabled, initialChannel, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
       const [draft, setDraft] = React.useState(entry.prompt)
       const [grantsDraft, setGrantsDraft] = React.useState(entry.grants ?? '')
-      /** 这个工作区自己的分区：互不影响，改 A 的 tab 不会切换 B 的。 */
-      const [channel, setChannel] = React.useState('limits')
+      /**
+       * 这个工作区自己的分区：互不影响，改 A 的 tab 不会切换 B 的。
+       * 初始值跟随「新增表单里选的通道」，这样刚加完允许事项就能直接看到它。
+       */
+      const [channel, setChannel] = React.useState(initialChannel === 'allows' ? 'allows' : 'limits')
       React.useEffect(() => setDraft(entry.prompt), [entry.prompt])
       React.useEffect(() => setGrantsDraft(entry.grants ?? ''), [entry.grants])
 
@@ -910,6 +913,13 @@ window.__ModuleLoader__.load({
 
       const [newPath, setNewPath] = React.useState('')
       const [newPrompt, setNewPrompt] = React.useState('')
+      /**
+       * 新增工作区时写进哪条通道（0.3.7）。
+       *
+       * 之前只能"先写限制事项"，想直接加一条允许事项得先随便写点东西再改，
+       * 现在这个选择器决定 textarea 的文字落到 `note.md` 还是 `grants.md`。
+       */
+      const [newChannel, setNewChannel] = React.useState('limits')
 
       /**
        * 跑一个写操作，成功后重新拉取并弹出结果横幅。
@@ -984,24 +994,27 @@ window.__ModuleLoader__.load({
       const confirmWorkspaceGrants = (path) => run(() => promptApi.confirmGrants('workspace', path), undefined, 'grantsConfirmed')
 
       /**
-       * 新增/登记一个工作区档。
+       * 新增/登记一个工作区档，并把你填的内容写进**当前选中的通道**（0.3.7）。
        *
-       * ⚠️ **只填路径也能建**（0.3.6 修）：提示词留空时后端只建目录 + meta.json，
-       * 不再要求先写限制事项——否则「只想先加一条允许事项」根本无从下手。
-       * 建完直接把设置页的层级切到它，省得人去下拉里再找一次。
+       * 流程固定为「先确保档存在（空限制事项 = 只建目录 + meta.json）→ 再写所选通道」，
+       * 所以"只想加一条允许事项"不再需要先随便写个限制事项。
+       *
+       * @returns {Promise<boolean | undefined>} `run` 的结果（成功与否只用于内部提示）
        */
       const addWorkspace = () => {
         const path = newPath.trim()
-        const prompt = newPrompt.trim()
+        const text = newPrompt.trim()
         if (path === '') return Promise.resolve(false)
-        return run(
-          () => promptApi.writeWorkspace(path, prompt),
-          () => {
-            setNewPath('')
-            setNewPrompt('')
-            setSettingsScope(path)
-          },
-        )
+        const write = async () => {
+          const ensured = await promptApi.writeWorkspace(path, '')
+          if (newChannel !== 'allows' || text === '') return ensured
+          return promptApi.writeGrants('workspace', path, text)
+        }
+        return run(write, () => {
+          setNewPath('')
+          setNewPrompt('')
+          setSettingsScope(path)
+        })
       }
 
       const saveWorkspace = (path, text) => run(() => promptApi.writeWorkspace(path, text))
@@ -1230,6 +1243,7 @@ window.__ModuleLoader__.load({
                   key: entry.name,
                   entry,
                   disabled: promptDisabled,
+                  initialChannel: newChannel,
                   onSave: saveWorkspace,
                   onRemove: removeWorkspace,
                   onSaveGrants: saveWorkspaceGrants,
@@ -1290,11 +1304,25 @@ window.__ModuleLoader__.load({
               t('browse'),
             ),
           ),
+          h(
+            'div',
+            { className: 'arc-segment' },
+            h(
+              'button',
+              { type: 'button', 'data-active': newChannel === 'limits', disabled: promptDisabled, onClick: () => setNewChannel('limits') },
+              t('limitsTitle'),
+            ),
+            h(
+              'button',
+              { type: 'button', 'data-active': newChannel === 'allows', disabled: promptDisabled, onClick: () => setNewChannel('allows') },
+              t('allowsTitle'),
+            ),
+          ),
           h('textarea', {
             className: 'arc-textarea',
             value: newPrompt,
             disabled: promptDisabled,
-            placeholder: t('workspacePromptPlaceholder'),
+            placeholder: newChannel === 'limits' ? t('workspacePromptPlaceholder') : t('grantsPlaceholder'),
             onChange: (event) => setNewPrompt(event.target.value),
           }),
           h(
@@ -1305,7 +1333,8 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'arc-btn',
-                disabled: promptDisabled || newPath.trim() === '' || newPrompt.trim() === '',
+                // 允许事项也可以留空（先建档，进去再写）；限制事项留空则等于只建档。
+                disabled: promptDisabled || newPath.trim() === '',
                 onClick: addWorkspace,
               },
               t('add'),
