@@ -60,13 +60,19 @@ check(
   src.includes("t('limitsTitle')") && src.includes("t('allowsTitle')") && src.includes("t('limitsHelp')") && src.includes("t('allowsHelp')"),
 )
 check(
-  '页签与设置页都按分区切换（0.3.2）',
+  '页签按层级分区、区内再切允许/限制（0.3.4）',
   src.includes('arc-segment') &&
-    src.includes("setPaneTab('limits')") &&
-    src.includes("setPaneTab('allows')") &&
-    src.includes("setSettingsChannel('limits')") &&
-    src.includes("setSettingsChannel('allows')"),
+    src.includes("setPaneScope('global')") &&
+    src.includes("setPaneScope('workspace')") &&
+    src.includes("setPaneScope('session')") &&
+    src.includes("setPaneChannel('limits')") &&
+    src.includes("setPaneChannel('allows')"),
 )
+check(
+  '设置页每个层级区块自带允许/限制 tab（全局 + 每个工作区）',
+  src.includes('setGlobalChannel(') && src.includes("setChannel('limits')") && src.includes("setChannel('allows')"),
+)
+check('四个编辑区各自独立（无 paneTab 残留）', !src.includes('paneTab'))
 check(
   '含允许事项界面（草稿 / 确认两个按钮 + 状态标签）',
   src.includes("t('saveDraft')") && src.includes("t('confirmGrants')") && src.includes('applyGrants') && src.includes("t('grantsConfirmedTag')"),

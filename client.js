@@ -618,10 +618,12 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** 一个工作区档；`channel` 决定只显示「限制事项」还是「允许事项」。 */
-    function WorkspaceItem({ entry, disabled, channel, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
+    /** 一个工作区档：独立编辑区，区内用 tab 切允许 / 限制（0.3.4）。 */
+    function WorkspaceItem({ entry, disabled, onSave, onRemove, onSaveGrants, onConfirmGrants, t }) {
       const [draft, setDraft] = React.useState(entry.prompt)
       const [grantsDraft, setGrantsDraft] = React.useState(entry.grants ?? '')
+      /** 这个工作区自己的分区：互不影响，改 A 的 tab 不会切换 B 的。 */
+      const [channel, setChannel] = React.useState('limits')
       React.useEffect(() => setDraft(entry.prompt), [entry.prompt])
       React.useEffect(() => setGrantsDraft(entry.grants ?? ''), [entry.grants])
 
@@ -704,6 +706,21 @@ window.__ModuleLoader__.load({
             'button',
             { type: 'button', className: 'arc-btn', disabled, onClick: () => onRemove(entry.name) },
             t('remove'),
+          ),
+        ),
+        // 这个工作区自己的允许 / 限制切换
+        h(
+          'div',
+          { className: 'arc-segment' },
+          h(
+            'button',
+            { type: 'button', 'data-active': channel === 'limits', disabled, onClick: () => setChannel('limits') },
+            t('limitsTitle'),
+          ),
+          h(
+            'button',
+            { type: 'button', 'data-active': channel === 'allows', disabled, onClick: () => setChannel('allows') },
+            t('allowsTitle'),
           ),
         ),
         ...limits,
@@ -881,8 +898,8 @@ window.__ModuleLoader__.load({
       const [globalGrantsDraft, setGlobalGrantsDraft] = React.useState(storedGlobalGrants)
       React.useEffect(() => setGlobalGrantsDraft(storedGlobalGrants), [storedGlobalGrants])
 
-      /** 设置页的分区视图：限制事项 / 允许事项（0.3.2 起分页展示）。 */
-      const [settingsChannel, setSettingsChannel] = React.useState('limits')
+      /** 全局编辑区内部的分区：限制事项 / 允许事项（每个层级各有自己的切换）。 */
+      const [globalChannel, setGlobalChannel] = React.useState('limits')
 
       const [newPath, setNewPath] = React.useState('')
       const [newPrompt, setNewPrompt] = React.useState('')
@@ -1075,100 +1092,95 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // ── 分区切换：限制事项 / 允许事项（0.3.2）──────────────────────
+        // ── 全局：一个独立编辑区，区内用 tab 切允许 / 限制（0.3.4）──────
         h(
           'div',
-          { className: 'arc-segment' },
-          h(
-            'button',
-            { type: 'button', 'data-active': settingsChannel === 'limits', onClick: () => setSettingsChannel('limits') },
-            t('limitsTitle'),
-          ),
-          h(
-            'button',
-            { type: 'button', 'data-active': settingsChannel === 'allows', onClick: () => setSettingsChannel('allows') },
-            t('allowsTitle'),
-          ),
-        ),
-
-        h(
-          'div',
-          { className: 'arc-block', style: { display: settingsChannel === 'limits' ? 'block' : 'none' } },
+          { className: 'arc-block' },
           h(
             'div',
             { className: 'arc-row-text' },
-            h('div', { className: 'arc-row-title' }, `${t('limitsTitle')} — ${t('globalPromptTitle')}`),
-            h('div', { className: 'arc-row-desc' }, t('globalPromptDescription')),
-          ),
-          h('textarea', {
-            className: 'arc-textarea',
-            value: globalDraft,
-            disabled: promptDisabled,
-            placeholder: t('globalPromptPlaceholder'),
-            onChange: (event) => setGlobalDraft(event.target.value),
-          }),
-          h(
-            'div',
-            { className: 'arc-actions' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                // 不按「内容有没有变」禁用：用户看到一段文字却点不动按钮，
-                // 只会以为坏了。重复保存同一内容是幂等的，没有副作用。
-                disabled: promptDisabled,
-                onClick: saveGlobal,
-              },
-              t('save'),
-            ),
-          ),
-        ),
-
-        // ── 允许事项：全局 ──────────────────────────────────────────────
-        h(
-          'div',
-          { className: 'arc-block', style: { display: settingsChannel === 'allows' ? 'block' : 'none' } },
-          h(
-            'div',
-            { className: 'arc-row-text' },
-            h('div', { className: 'arc-row-title' }, `${t('allowsTitle')} — ${t('globalPromptTitle')}`),
+            h('div', { className: 'arc-row-title' }, t('globalPromptTitle')),
             h(
               'div',
               { className: 'arc-row-desc' },
-              `${t('allowsHelp')} ${promptState.globalGrantsConfirmed === true ? t('grantsConfirmedTag') : t('grantsDraftTag')}`,
+              globalChannel === 'limits' ? t('limitsHelp') : t('allowsHelp'),
             ),
           ),
-          h('textarea', {
-            className: 'arc-textarea',
-            value: globalGrantsDraft,
-            disabled: promptDisabled,
-            placeholder: t('grantsPlaceholder'),
-            onChange: (event) => setGlobalGrantsDraft(event.target.value),
-          }),
+          h(
+            'div',
+            { className: 'arc-segment' },
+            h(
+              'button',
+              { type: 'button', 'data-active': globalChannel === 'limits', onClick: () => setGlobalChannel('limits') },
+              t('limitsTitle'),
+            ),
+            h(
+              'button',
+              { type: 'button', 'data-active': globalChannel === 'allows', onClick: () => setGlobalChannel('allows') },
+              t('allowsTitle'),
+            ),
+          ),
+          globalChannel === 'limits'
+            ? h('textarea', {
+                className: 'arc-textarea',
+                value: globalDraft,
+                disabled: promptDisabled,
+                placeholder: t('globalPromptPlaceholder'),
+                onChange: (event) => setGlobalDraft(event.target.value),
+              })
+            : h('textarea', {
+                className: 'arc-textarea',
+                value: globalGrantsDraft,
+                disabled: promptDisabled,
+                placeholder: t('grantsPlaceholder'),
+                onChange: (event) => setGlobalGrantsDraft(event.target.value),
+              }),
           h(
             'div',
             { className: 'arc-actions' },
-            h(
-              'button',
-              { type: 'button', className: 'arc-btn', disabled: promptDisabled, onClick: saveGlobalGrants },
-              t('saveDraft'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                disabled: promptDisabled || globalGrantsDraft.trim() === '',
-                onClick: confirmGlobalGrants,
-              },
-              t('confirmGrants'),
-            ),
+            globalChannel === 'limits'
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'arc-btn arc-btn-primary',
+                    // 不按「内容有没有变」禁用：用户看到一段文字却点不动按钮，
+                    // 只会以为坏了。重复保存同一内容是幂等的，没有副作用。
+                    disabled: promptDisabled,
+                    onClick: saveGlobal,
+                  },
+                  t('save'),
+                )
+              : [
+                  h(
+                    'button',
+                    { type: 'button', className: 'arc-btn', key: 'g-draft', disabled: promptDisabled, onClick: saveGlobalGrants },
+                    t('saveDraft'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'arc-btn arc-btn-primary',
+                      key: 'g-confirm',
+                      disabled: promptDisabled || globalGrantsDraft.trim() === '',
+                      onClick: confirmGlobalGrants,
+                    },
+                    t('confirmGrants'),
+                  ),
+                ],
           ),
+          globalChannel === 'allows'
+            ? h(
+                'div',
+                { className: 'arc-hint' },
+                promptState.globalGrantsConfirmed === true ? t('grantsConfirmedTag') : t('grantsDraftTag'),
+              )
+            : null,
         ),
 
         // ── 工作区提示词 ────────────────────────────────────────────────
-        h('div', { className: 'arc-subtitle' }, `${t('limitsTitle')} / ${t('allowsTitle')} — ${t('sectionWorkspace')}`),
+        h('div', { className: 'arc-subtitle' }, t('sectionWorkspace')),
         h('div', { className: 'arc-hint' }, t('workspaceDescription')),
 
         promptState.workspaces.length === 0
@@ -1178,7 +1190,6 @@ window.__ModuleLoader__.load({
                 key: entry.name,
                 entry,
                 disabled: promptDisabled,
-                channel: settingsChannel,
                 onSave: saveWorkspace,
                 onRemove: removeWorkspace,
                 onSaveGrants: saveWorkspaceGrants,
@@ -1324,8 +1335,17 @@ window.__ModuleLoader__.load({
       const [expandedDenials, setExpandedDenials] = React.useState(() => new Set())
       const [notice, setNotice] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
-      /** 页签内的分区视图：限制事项 / 允许事项（0.3.2 起分页展示）。 */
-      const [paneTab, setPaneTab] = React.useState('limits')
+      /**
+       * 页签内的两级视图（0.3.3）：通道 × 作用域 = 四个**独立编辑区**。
+       *
+       * 刻意不做成"一个通道里堆两个作用域"：那样两个 textarea 共用一个保存按钮，
+       * 用户很容易以为"保存"保存了两块。四个组合各自独立，谁也不会误伤谁。
+       */
+      const [paneChannel, setPaneChannel] = React.useState('limits')
+      const [paneScope, setPaneScope] = React.useState('workspace')
+      /** 全局档的两条通道（页签里也能直接编辑，与设置页共用同一批文件）。 */
+      const [globalLimitsDraft, setGlobalLimitsDraft] = React.useState('')
+      const [globalGrants, setGlobalGrants] = React.useState({ text: '', confirmed: false, confirmedAt: null })
       /** 通道重试计数：递增即让挂载 effect 重跑（失败不缓存，见 mountPromptRemote）。 */
       const [mountAttempt, setMountAttempt] = React.useState(0)
       const seqRef = React.useRef(0)
@@ -1378,12 +1398,25 @@ window.__ModuleLoader__.load({
           const cwd = typeof context?.cwd === 'string' ? context.cwd : null
           const matched = context?.workspace ?? null
 
-          const [workspacePromptResult, grantsResult, sessionGrantsResult, sessionPromptResult, denialResult, registered] = await Promise.all([
+          const [
+            workspacePromptResult,
+            grantsResult,
+            sessionGrantsResult,
+            // ⚠️ 顺序必须与下面 Promise.all 的**字面顺序**一致：
+            //    全局两项插在会话允许事之后、会话提示词之前。
+            globalPromptResult,
+            globalGrantsResult,
+            sessionPromptResult,
+            denialResult,
+            registered,
+          ] = await Promise.all([
             matched === null ? Promise.resolve({ prompt: '' }) : api.readWorkspacePrompt(matched.path).then(unwrapRemote),
             matched === null
               ? Promise.resolve({ text: '', confirmed: false, confirmedAt: null })
               : api.readGrants('workspace', matched.path).then(unwrapRemote),
             api.readGrants('session', sessionId).then(unwrapRemote),
+            api.read().then(unwrapRemote),
+            api.readGrants('global', '').then(unwrapRemote),
             api.readSession(sessionId).then(unwrapRemote),
             api
               .queryDenials(
@@ -1414,6 +1447,12 @@ window.__ModuleLoader__.load({
             text: sessionGrantsResult?.text ?? '',
             confirmed: sessionGrantsResult?.confirmed === true,
             confirmedAt: typeof sessionGrantsResult?.confirmedAt === 'string' ? sessionGrantsResult.confirmedAt : null,
+          })
+          setGlobalLimitsDraft(typeof globalPromptResult?.global === 'string' ? globalPromptResult.global : '')
+          setGlobalGrants({
+            text: globalGrantsResult?.text ?? '',
+            confirmed: globalGrantsResult?.confirmed === true,
+            confirmedAt: typeof globalGrantsResult?.confirmedAt === 'string' ? globalGrantsResult.confirmedAt : null,
           })
           setSessionDraft(sessionPromptResult?.prompt ?? '')
           setLoaded(true)
@@ -1638,6 +1677,38 @@ window.__ModuleLoader__.load({
         )
       }
 
+      /** 保存全局限制事项（页签里改的那一条）。 */
+      const saveGlobalLimits = async () => {
+        if (api === null) return
+        const seq = (seqRef.current += 1)
+        setNotice(null)
+        setBusy(true)
+        try {
+          const accepted = writeAccepted(await api.writeGlobal(globalLimitsDraft))
+          setNotice({ kind: accepted ? 'saved' : 'failed', seq })
+        } catch (_error) {
+          setNotice({ kind: 'failed', seq })
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      /**
+       * 三个层级 × 两条通道的取值与写入目标。渲染时按 (paneScope, paneChannel) 取。
+       *
+       * target 是 RPC 的第二个参数：全局传空串、工作区传路径、会话传会话 id。
+       */
+      const paneLimits = {
+        global: { value: globalLimitsDraft, set: setGlobalLimitsDraft, save: saveGlobalLimits },
+        workspace: { value: workspaceDraft, set: setWorkspaceDraft, save: saveWorkspace },
+        session: { value: sessionDraft, set: setSessionDraft, save: saveSession },
+      }
+      const paneAllows = {
+        global: { state: globalGrants, set: setGlobalGrants, target: '', ready: true },
+        workspace: { state: wsGrants, set: setWsGrants, target: workspace.path, ready: workspace.path !== null },
+        session: { state: sessionGrants, set: setSessionGrants, target: sessionId, ready: true },
+      }
+
       const disabled = api === null || !loaded || !autoEnabled
 
       return h(
@@ -1683,44 +1754,67 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // ── 分区切换：限制事项 / 允许事项（0.3.2）──────────────────────
+        // ── 层级切换（0.3.4）：全局 / 本工作区 / 本会话 ─────────────────
         h(
           'div',
           { className: 'arc-segment' },
           h(
             'button',
-            {
-              type: 'button',
-              'data-active': paneTab === 'limits',
-              disabled: busy,
-              onClick: () => setPaneTab('limits'),
-            },
-            t('limitsTitle'),
+            { type: 'button', 'data-active': paneScope === 'global', disabled: busy, onClick: () => setPaneScope('global') },
+            t('globalPromptTitle'),
           ),
           h(
             'button',
-            {
-              type: 'button',
-              'data-active': paneTab === 'allows',
-              disabled: busy,
-              onClick: () => setPaneTab('allows'),
-            },
-            t('allowsTitle'),
+            { type: 'button', 'data-active': paneScope === 'workspace', disabled: busy, onClick: () => setPaneScope('workspace') },
+            t('workspacePromptTitle'),
+          ),
+          h(
+            'button',
+            { type: 'button', 'data-active': paneScope === 'session', disabled: busy, onClick: () => setPaneScope('session') },
+            t('sessionPromptTitle'),
           ),
         ),
 
-        // ── 限制事项（本工作区 + 本会话）────────────────────────────────
+        // ── 该层级的编辑区：内部再切「允许事项 / 限制事项」─────────────
         h(
           'div',
-          { className: 'arc-tab-section', style: { display: paneTab === 'limits' ? 'flex' : 'none' } },
+          { className: 'arc-tab-section' },
           h(
             'div',
             { className: 'arc-tab-subtitle' },
-            h('span', null, t('limitsTitle')),
-            h('span', { className: 'arc-denial-meta' }, t('workspacePromptTitle')),
+            h(
+              'span',
+              null,
+              paneScope === 'global'
+                ? t('globalPromptTitle')
+                : paneScope === 'workspace'
+                  ? t('workspacePromptTitle')
+                  : t('sessionPromptTitle'),
+            ),
+            h(
+              'span',
+              { className: 'arc-denial-meta' },
+              paneScope === 'global' ? 'global' : paneScope === 'workspace' ? workspace.path ?? '—' : sessionId,
+            ),
           ),
-          h('div', { className: 'arc-tab-desc' }, t('limitsHelp')),
-          workspace.path === null
+          h(
+            'div',
+            { className: 'arc-segment' },
+            h(
+              'button',
+              { type: 'button', 'data-active': paneChannel === 'limits', disabled: busy, onClick: () => setPaneChannel('limits') },
+              t('limitsTitle'),
+            ),
+            h(
+              'button',
+              { type: 'button', 'data-active': paneChannel === 'allows', disabled: busy, onClick: () => setPaneChannel('allows') },
+              t('allowsTitle'),
+            ),
+          ),
+          h('div', { className: 'arc-tab-desc' }, paneChannel === 'limits' ? t('limitsHelp') : t('allowsHelp')),
+
+          // 工作区档在 cwd 反查不到时给可操作兜底，而不是只显示「无匹配」
+          paneScope === 'workspace' && workspace.path === null
             ? h(
                 'div',
                 { className: 'arc-tab-section' },
@@ -1747,167 +1841,89 @@ window.__ModuleLoader__.load({
                     )
                   : null,
               )
-            : h(
-                'div',
-                { className: 'arc-hint' },
-                workspace.name === null ? t('workspaceNoPromptYet') : `${t('scopeWorkspace')}: ${workspace.name}`,
-              ),
-          h('textarea', {
-            className: 'arc-textarea',
-            value: workspaceDraft,
-            disabled: disabled || busy || workspace.path === null,
-            placeholder: t('workspacePromptPlaceholder'),
-            onChange: (event) => setWorkspaceDraft(event.target.value),
-          }),
-          h(
-            'div',
-            { className: 'arc-tab-toolbar' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                disabled: disabled || workspace.path === null,
-                onClick: saveWorkspace,
-              },
-              t('save'),
-            ),
-          ),
+            : null,
 
-          h(
-            'div',
-            { className: 'arc-tab-subtitle' },
-            h('span', null, t('sessionPromptTitle')),
-            h('span', { className: 'arc-denial-meta' }, sessionId),
-          ),
-          h('div', { className: 'arc-tab-desc' }, t('sessionPromptDescription')),
           h('textarea', {
             className: 'arc-textarea',
-            value: sessionDraft,
-            disabled: disabled || busy,
-            placeholder: t('sessionPromptPlaceholder'),
-            onChange: (event) => setSessionDraft(event.target.value),
+            value: paneChannel === 'limits' ? paneLimits[paneScope].value : paneAllows[paneScope].state.text,
+            disabled: disabled || busy || (paneScope === 'workspace' && workspace.path === null),
+            placeholder:
+              paneChannel === 'limits'
+                ? paneScope === 'workspace'
+                  ? t('workspacePromptPlaceholder')
+                  : paneScope === 'session'
+                    ? t('sessionPromptPlaceholder')
+                    : t('globalPromptPlaceholder')
+                : t('grantsPlaceholder'),
+            onChange: (event) => {
+              if (paneChannel === 'limits') {
+                paneLimits[paneScope].set(event.target.value)
+                return
+              }
+              // 允许事项正文一改就立刻标成「未生效」，与 Host 的哈希判定一致。
+              paneAllows[paneScope].set({ text: event.target.value, confirmed: false, confirmedAt: null })
+            },
           }),
           h(
             'div',
             { className: 'arc-tab-toolbar' },
+            paneChannel === 'limits'
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'arc-btn arc-btn-primary',
+                    disabled: disabled || busy || (paneScope === 'workspace' && workspace.path === null),
+                    onClick: paneLimits[paneScope].save,
+                  },
+                  t('save'),
+                )
+              : h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'arc-btn',
+                    disabled: disabled || busy || !paneAllows[paneScope].ready,
+                    onClick: () =>
+                      void saveGrants(paneScope, paneAllows[paneScope].target, paneAllows[paneScope].state.text),
+                  },
+                  t('saveDraft'),
+                ),
+            paneChannel === 'allows'
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'arc-btn arc-btn-primary',
+                    disabled:
+                      disabled ||
+                      busy ||
+                      !paneAllows[paneScope].ready ||
+                      paneAllows[paneScope].state.text.trim() === '',
+                    onClick: () => void applyGrants(paneScope, paneAllows[paneScope].target),
+                  },
+                  t('confirmGrants'),
+                )
+              : null,
             h(
               'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                disabled,
-                onClick: saveSession,
-              },
-              t('save'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn',
-                disabled: api === null,
-                onClick: () => void refresh(),
-              },
+              { type: 'button', className: 'arc-btn', disabled: api === null, onClick: () => void refresh() },
               t('refresh'),
             ),
           ),
-        ),
-
-        // ── 允许事项（本工作区 + 本会话）────────────────────────────────
-        h(
-          'div',
-          { className: 'arc-tab-section', style: { display: paneTab === 'allows' ? 'flex' : 'none' } },
-          h(
-            'div',
-            { className: 'arc-tab-subtitle' },
-            h('span', null, t('allowsTitle')),
-            h('span', { className: 'arc-denial-meta' }, t('workspacePromptTitle')),
-          ),
-          h('div', { className: 'arc-tab-desc' }, t('allowsHelp')),
-          h(
-            'div',
-            { className: 'arc-hint' },
-            wsGrants.confirmed
-              ? `${t('grantsConfirmedTag')}${wsGrants.confirmedAt === null ? '' : ` · ${t('grantsConfirmedAt')}: ${wsGrants.confirmedAt}`}`
-              : t('grantsDraftTag'),
-          ),
-          h('textarea', {
-            className: 'arc-textarea',
-            value: wsGrants.text,
-            disabled: disabled || busy || workspace.path === null,
-            placeholder: t('grantsPlaceholder'),
-            onChange: (event) => setWsGrants({ text: event.target.value, confirmed: false, confirmedAt: null }),
-          }),
-          h(
-            'div',
-            { className: 'arc-tab-toolbar' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn',
-                disabled: disabled || busy || workspace.path === null,
-                onClick: () => void saveGrants('workspace', workspace.path, wsGrants.text),
-              },
-              t('saveDraft'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                disabled: disabled || busy || workspace.path === null || wsGrants.text.trim() === '',
-                onClick: () => void applyGrants('workspace', workspace.path),
-              },
-              t('confirmGrants'),
-            ),
-          ),
-
-          h(
-            'div',
-            { className: 'arc-tab-subtitle' },
-            h('span', null, t('sessionPromptTitle')),
-            h('span', { className: 'arc-denial-meta' }, sessionId),
-          ),
-          h(
-            'div',
-            { className: 'arc-hint' },
-            sessionGrants.confirmed
-              ? `${t('grantsConfirmedTag')}${sessionGrants.confirmedAt === null ? '' : ` · ${t('grantsConfirmedAt')}: ${sessionGrants.confirmedAt}`}`
-              : t('grantsDraftTag'),
-          ),
-          h('textarea', {
-            className: 'arc-textarea',
-            value: sessionGrants.text,
-            disabled: disabled || busy,
-            placeholder: t('grantsPlaceholder'),
-            onChange: (event) => setSessionGrants({ text: event.target.value, confirmed: false, confirmedAt: null }),
-          }),
-          h(
-            'div',
-            { className: 'arc-tab-toolbar' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn',
-                disabled: disabled || busy,
-                onClick: () => void saveGrants('session', sessionId, sessionGrants.text),
-              },
-              t('saveDraft'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'arc-btn arc-btn-primary',
-                disabled: disabled || busy || sessionGrants.text.trim() === '',
-                onClick: () => void applyGrants('session', sessionId),
-              },
-              t('confirmGrants'),
-            ),
-          ),
+          paneChannel === 'allows'
+            ? h(
+                'div',
+                { className: 'arc-hint' },
+                paneAllows[paneScope].state.confirmed
+                  ? `${t('grantsConfirmedTag')}${
+                      paneAllows[paneScope].state.confirmedAt === null
+                        ? ''
+                        : ` · ${t('grantsConfirmedAt')}: ${paneAllows[paneScope].state.confirmedAt}`
+                    }`
+                  : t('grantsDraftTag'),
+              )
+            : null,
         ),
 
         // ── 拒绝记录（本会话 / 本工作区 / 全部）─────────────────────────
