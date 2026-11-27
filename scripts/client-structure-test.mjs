@@ -289,6 +289,11 @@ heading('拒绝记录排版（0.2.1）')
   check('ask 用宿主真实 token', src.includes('var(--dsw-alias-state-warn-label'))
   check('工具名省略号截断', /\.arc-denial-tool \{[^}]*text-overflow: ellipsis/.test(src))
   check('时间单独一格', src.includes("className: 'arc-denial-time'"))
+
+  // 0.3.9：`fail` = 审查器自身故障（不是拒绝）。给它「追加为提示词」会把
+  // "审查器挂了" 写成 "允许 xxx" 的授权草稿，反而放宽审查。
+  check('fail 记录不提供追加按钮', src.includes("kind === 'fail'") && src.includes('? null'))
+  check('appendDenial 对 fail 直接返回', src.includes("if (item?.kind === 'fail') return"))
 }
 
 console.log(`\n${'='.repeat(48)}`)

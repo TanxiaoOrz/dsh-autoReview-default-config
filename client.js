@@ -1730,6 +1730,11 @@ window.__ModuleLoader__.load({
        * 看本工作区记录时追加到工作区档——避免"看着 A 却改到 B"。
        */
       const appendDenial = (item) => {
+        // ⚠️ `fail` 记录不是"审查器拒绝了这次操作"，而是"审查器自己挂了"
+        // （AUTO_REVIEW_FAILED：传输错误、工具 schema 缺失等）。
+        // 对它拼「允许 xxx 可以执行这类操作」会把一条**故障**写成**授权草稿**，
+        // 用户点保存后反而放宽了审查 —— 所以这类记录一律不提供追加。
+        if (item?.kind === 'fail') return
         const reason = typeof item.reason === 'string' ? item.reason.replace(/^Auto review (denied|of) tool[^:]*:\s*/i, '') : ''
         const tool = item.tool ?? 'tool'
         const line = `${t('appendPrefix')}${tool} 可以执行这类操作 —— 依据：${reason}`
@@ -2155,11 +2160,15 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'arc-denial-actions' },
-            h(
-              'button',
-              { type: 'button', className: 'arc-btn arc-btn-sm', disabled, onClick: onAppend },
-              t('appendAsPrompt'),
-            ),
+            // `fail` = 审查器自身故障（不是拒绝）。给它一个"追加为提示词"按钮
+            // 会把故障描述写成授权草稿，反而放宽审查 —— 这类记录不提供该按钮。
+            kind === 'fail'
+              ? null
+              : h(
+                  'button',
+                  { type: 'button', className: 'arc-btn arc-btn-sm', disabled, onClick: onAppend },
+                  t('appendAsPrompt'),
+                ),
           ),
           clampReason || clampArg
             ? h(

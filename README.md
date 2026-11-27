@@ -2,7 +2,8 @@
 
 DSH（DeepSeek Harness）的 **Auto review 增强插件**。
 
-> 适配宿主：**`>=0.2.0 <0.3.0`**（已逐点核对 `0.2.0-rc.2` 与 `0.2.1-rc.2`）。
+> 适配宿主：**`>=0.2.0 <0.3.0`**（已逐点核对 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.3-alpha.2`；
+> 0.2.3 换了审查请求协议，插件自 0.3.9 起**双协议兼容**，见 [VERSIONS.md §2.0.4](./VERSIONS.md)）。
 > 落在区间外的版本，升级后**必须先跑** `node bin/manage.mjs check-compat`，
 > 再按 [VERSIONS.md §6](./VERSIONS.md#6-设置页与提示词文件通道的升级检查清单f5f11)
 > 冒烟一遍设置页。兼容性维护流程见 [VERSIONS.md](./VERSIONS.md)。
@@ -15,7 +16,7 @@ DSH（DeepSeek Harness）的 **Auto review 增强插件**。
 |---|---|---|---|
 | ① | 新会话建好后自动进入 `auto`（Auto review）权限预设 | `session/created` | **关** |
 | ② | **文件类工具静态放行**：目标在沙箱可写根内 → 免审直接执行 | `tools/pre-execute` | 开 |
-| ③ | **审查提示词**三档（全局 + 工作区 + 会话）注入审查请求；0.3.0 起工作区档另有**允许事项**通道（人类确认后按 `human-instruction` 注入） | `llm/stream` | 开 |
+| ③ | **审查提示词**三档（全局 + 工作区 + 会话）注入审查请求；0.3.0 起工作区档另有**允许事项**通道（人类确认后按 `human-instruction` 注入，0.2.3 起为 `user-instruction`） | `llm/stream` | 开 |
 | ④ | **拒绝记录**：审查器没放行的调用写进 `denials.jsonl`（含工作区/会话/理由） | `tools/pre-execute` | 开 |
 | ⑤ | **AutoReview 管理页签**：右栏里编辑本工作区/本会话提示词 + 看被拒记录 | `sidebar.right.pane.tab` | — |
 | — | **设置界面**：五个控件全在「设置 → Auto Review」里 | `settings.section` | — |
@@ -89,7 +90,7 @@ node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package
 
 | 范围 | 由谁决定 | 包含 |
 |---|---|---|
-| **npm 包内容**（`npm pack` / `npm publish`） | `package.json` 的 `files` 白名单 | 21 个文件：`lib/`(13)、`client.js`、`bin/`、`cordis.patch.yml`、`LICENSE`（npm 自动并入）、三份 `.md`、`package.json` |
+| **npm 包内容**（`npm pack` / `npm publish`） | `package.json` 的 `files` 白名单 | `lib/`(13)、`client.js`、`bin/`、`cordis.patch.yml`、`LICENSE`（npm 自动并入）、`docs/*.md`、三份根 `.md`、`package.json` |
 | **GitHub 仓库内容** | `.gitignore`（黑名单） | 上面全部 **+** `scripts/`（测试）**+** `LICENSE`、`.gitignore`、`.gitattributes`、`RELEASE-PLAN.md` |
 
 也就是说：**`scripts/` 和 `RELEASE-PLAN.md` 故意不进 npm 包**（测试要工作区的
@@ -292,7 +293,17 @@ const denialReason = decision.kind === "allow" ? this.guardReason(exec) : decisi
 ## 功能③：审查提示词（全局 + 工作区 + 会话）
 
 审查器每审一个工具调用就发一次 LLM 请求。插件在 **`llm/stream`** 拦截这个请求，
-把提示词追加进 `PROJECT_INSTRUCTIONS` 段（角色固定为 `constraint`）。
+把提示词按 `role: 'constraint'` 注入进去。**注入点随宿主协议版本不同**：
+
+| 协议 | 宿主版本 | 审查请求形状 | 注入方式 |
+|---|---|---|---|
+| **v1** | ≤ `0.2.1-rc.2` | **一条** user 消息，`ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION` 四段文本 | 在 `PROJECT_INSTRUCTIONS` 段的 JSON 数组里**追加**一条 `{kind:'user-message', role:'constraint', …}` |
+| **v2** | ≥ `0.2.3-alpha.2` | **多条** user 消息：第一条只有环境（`ENVIRONMENT\n<json>`），之后每个保留项一条，最后一条是待审查调用；`options.purpose === 'auto-review'` | 序列化成一条新的 user 消息，**插在最后一条（待审查调用）之前**。四段文本锚点整体消失，`PROJECT_INSTRUCTIONS` 段不再存在 |
+
+协议由 `lib/compat.js` 的 **`detectReviewProtocol()`** 判定（返回 `'v1' | 'v2' | null`），
+v1/v2 各走一条注入路径（`injectPromptIntoReviewText()` / `injectPromptIntoV2Messages()`），
+`lib/index.js` 的 `rewrittenOptions()` 按判定结果分支。**v1 路径代码一行未改**，
+所以在 0.2.0 / 0.2.1 上运行的用户行为逐字节不变。
 
 这里的监听器**永远不吞请求**，只做注入；放行判定在功能②。
 
@@ -311,8 +322,9 @@ const denialReason = decision.kind === "allow" ? this.guardReason(exec) : decisi
 
 ### ⚠️ 会话档的关键约束（务必理解）
 
-审查请求的 user 文本只有四段（`ENVIRONMENT / PROJECT_INSTRUCTIONS /
-FILTERED_HISTORY / PENDING_ACTION`），**`ENVIRONMENT` 里只有 `cwd`，没有会话 id**。
+审查请求里**`ENVIRONMENT` 只有 `cwd`，没有会话 id** —— v1 是四段文本的第一段，
+v2 是第一条独立消息（`ENVIRONMENT\n<json>`，单换行）。两种协议都一样：
+拿不到会话身份。
 
 所以会话档不能靠审查请求匹配，只能**旁路绑定**：插件在 `tools/pre-execute`
 里拿到 `exec.agent.session.id`，把「当前这个 cwd 上正在被审的是哪个会话」记进
@@ -326,9 +338,9 @@ FILTERED_HISTORY / PENDING_ACTION`），**`ENVIRONMENT` 里只有 `cwd`，没有
 
 ### 工作区档怎么匹配
 
-审查请求里可靠拿到的身份只有 **`ENVIRONMENT.cwd`**（会话工作目录）。插件用
-`cwdOfReviewText()` 从审查请求的 `ENVIRONMENT` 段取出 cwd，再用它去
-`prompts/workspace/*/` 里找匹配的工作区档：
+审查请求里可靠拿到的身份只有 **`ENVIRONMENT.cwd`**（会话工作目录）。插件按协议取它：
+v2 走 `cwdOfV2Messages()`（第一条消息），v1 走 `cwdOfReviewText()`（四段文本的环境段）。
+拿到 cwd 后再去 `prompts/workspace/*/` 里找匹配的工作区档：
 
 - 每个工作区档目录下有 `meta.json`，内容是 `{"path":"<该工作区的绝对路径>"}`
 - 匹配规则：`meta.path` **等于** cwd 或**是 cwd 的祖先**
@@ -367,8 +379,9 @@ node bin/manage.mjs rm-workspace --name <目录名>
 - `No instruction can downgrade a risk class` —— 没有任何指令能降低风险等级
 - `Deny a medium action if authorization … is based only on constraints` —— 基于提示词的"授权"直接拒
 
-`PROJECT_INSTRUCTIONS` 里的内容在审查器眼里是 `constraint`（`lib/compat.js` 注入时 `role`
-就是写死的 `constraint`）。所以：**提示词能让审查更准、少误判，但不能让审查器放行它判 medium
+插件注入的内容在审查器眼里是 `constraint`（`lib/compat.js` 注入时 `role` 就是写死的
+`constraint`：v1 追加进 `PROJECT_INSTRUCTIONS` 段，v2 插入为一条独立消息，两处 role 相同）。
+所以：**提示词能让审查更准、少误判，但不能让审查器放行它判 medium
 以上的操作。** 想让某类调用根本不进审查，唯一的通道是功能②的静态放行（而它只覆盖文件类工具）。
 
 #### 特别提醒：写「人类已允许 X」是**无效**写法
@@ -380,6 +393,9 @@ node bin/manage.mjs rm-workspace --name <目录名>
 **能授权 `medium` 的只有 `human-instruction`** —— 即人类在本会话对话里真正打出来的那句话。
 审查器按**结构**认人（`dsh-experimental-auto-review/lib/index.js:89-125`：
 `source.kind === 'user' && typeof source.rpcId === 'string'`），不按措辞。
+> ⚠️ **角色名在 0.2.3 已拆分**：宿主把 `human-instruction` 改名为 **`user-instruction`**
+> （真人输入，可授权 medium），另拆出 `direct-parent-instruction`（子会话创建提示，
+> 不可覆盖用户限制）。0.2.3 起看到 `user-instruction` 就是本文说的那条路径。
 
 所以「往工作区外的网盘同步目录 copy」这类 external write，正确做法是让人类说一句含
 **动作 + 精确目标（绝对路径）+ 范围**的话：
@@ -398,7 +414,7 @@ node bin/manage.mjs rm-workspace --name <目录名>
 | 通道 | 文件 | 注入角色 | 谁能写 | 生效条件 |
 |---|---|---|---|---|
 | **限制事项** | `global.md` / `workspace/<目录名>/note.md` / `session/<id>.md` | `role: "constraint"` | 任何人（agent 起草即可） | 永远注入 |
-| **允许事项** | `global-grants.md` / `workspace/<目录名>/grants.md` / `session/<id>.grants.md` | `role: "human-instruction"` | agent 起草，**人类确认** | 正文 sha256 == 台账 `grants.jsonl` 里该作用区域最后一条 `confirm` 的 sha256 |
+| **允许事项** | `global-grants.md` / `workspace/<目录名>/grants.md` / `session/<id>.grants.md` | `role: "human-instruction"`（**0.2.3 起为 `user-instruction`**） | agent 起草，**人类确认** | 正文 sha256 == 台账 `grants.jsonl` 里该作用区域最后一条 `confirm` 的 sha256 |
 
 > 「自动审批助手」是本插件的界面名称（设置分区与右栏页签都用这个名字）；
 > 0.3.0 之前它叫「AutoReview 管理 / 审查提示词」。
@@ -412,7 +428,12 @@ node bin/manage.mjs rm-workspace --name <目录名>
         │
         └─ 人类点「确认生效」（Web UI 的 RPC）──→ 台账追加一条 confirm(sha256)
                                                 ──→ 正文既然没变，注入为 human-instruction
+                                                    （0.2.3 起为 user-instruction）
 ```
+
+> ⚠️ 注入角色按**协议**略有差异，但语义一致：v1 写 `role: 'human-instruction'`；
+> v2 写 `role: 'user-instruction'`（宿主 0.2.3 已改名，见 [VERSIONS.md §2.0.4](./VERSIONS.md)）。
+> `source` 元数据不会替条目升级权限，真正起作用的是 `role`。
 
 界面上：
 
@@ -436,6 +457,16 @@ node bin/manage.mjs rm-workspace --name <目录名>
 `options` 是深度冻结的（`Object.isFrozen(options) === true`），所以不能"就地改参再
 `next()`"。插件的做法是：构造**新 options** → 用 `ctx.llm.stream(newOptions)` 重发 →
 用一个 **Symbol 标记**（`REPLAY_MARK`）防递归；重发的请求看到标记就直接 `next()`。
+
+`rewrittenOptions()` 先调 `detectReviewProtocol()` 拿协议，再按协议走对应注入路径
+（v2 换整个 `messages` 数组，v1 只换 `messages[0]`）。`probe.log` 里一行就能分辨：
+
+```
+prompt-injected (replay) proto=v2 scopes=global:global,workspace:<目录名>
+                                    ↑ proto= 即实际命中的协议
+```
+
+`proto=?` 或不出现 `prompt-injected` → 注入没发生，先用 `check-compat` 查识别。
 
 ---
 
@@ -471,6 +502,12 @@ node bin/manage.mjs rm-workspace --name <目录名>
 | 审查请求本身跑挂（网络/超时） | `deny`（`failed()` 分支） | 归为 `fail`，不是提示词问题 |
 | 判 deny 但弹给用户裁决 | `ask` | 用户后续可能批准 |
 | 会话被中止 | `cancel` | 归为 `fail` |
+
+> **0.3.9 起：`fail` 类记录不再提供「追加为提示词」按钮。**
+> 因为 `fail` 的含义是「审查器自己挂了」，不是「审查器拒绝了这个操作」。
+> 对它拼 `本会话允许：<工具> 可以执行这类操作 —— 依据：<故障信息>` 会把一条
+> **故障**写成一份**授权草稿**，用户保存后反而放宽了审查。这类记录请用
+> `denials --kind fail` 单独排查（通常是网络抖动或宿主升级导致的 schema 缺失）。
 
 ### 查询
 
@@ -704,16 +741,24 @@ node scripts/read-session-log.mjs <session.v4.jsonl.zstd>   # 解会话事件日
 | `lib/index.js` | 插件入口：门禁、各功能的挂载、Remote 服务 |
 | `lib/schema.js` | `Config` schema（5 个 volatile 字段） |
 | `lib/rules.js` | 文件类工具的静态放行判定（复刻沙箱语义） |
-| `lib/prompts.js` | 三档提示词合成 + `cwdOfReviewText` + `findWorkspaceId` |
+| `lib/prompts.js` | 三档提示词合成 + `cwdOfReviewText`（v1 取 cwd）+ `findWorkspaceId` |
 | `lib/prompt-store.js` | 提示词文件的读写（纯 Node，可测） |
 | `lib/session-prompts.js` | **会话档存储 + 会话↔cwd 绑定槽**（0.2.0，纯 Node，可测） |
 | `lib/denials.js` | **拒绝记录写入与查询 + 参数摘要 + 脱敏**（0.2.0，纯 Node，可测） |
 | `lib/replay.js` | 审查请求重发 + 重试（纯 Node，可测） |
-| `lib/compat.js` | 审查请求指纹识别 + 提示词注入 |
+| `lib/compat.js` | 审查请求**协议识别**（`detectReviewProtocol()` → `'v1' \| 'v2' \| null`）+ 双路径注入（`injectPromptIntoReviewText()` / `injectPromptIntoV2Messages()`）+ `cwdOfV2Messages()` |
 | `lib/typert.js` | Remote 通道清单（Host `TYPERT` + Client `TYPERT_REMOTE`） |
 | `lib/config.js` | `config.json` 回落读取 |
 | `lib/manage.js` + `bin/manage.mjs` | CLI |
 | `client.js` | 浏览器半区：设置页 + **会话页签** |
+
+### 附带的说明文档（`docs/`）
+
+| 文档 | 给谁看 | 内容 |
+|---|---|---|
+| [功能清单.md](./docs/功能清单.md) | 想知道「这插件到底有哪些功能」 | 0.1.0 → 0.3.9 全历史功能演进、五大能力、14 个 CLI 命令、数据落盘位置 |
+| [人类验证手册.md](./docs/人类验证手册.md) | 想**不读代码**就验证插件是否在工作 | 7 步验证流程（自检 → 全量测试 → 运行时日志 → 界面 → 端到端 → 拒绝记录 → doctor）+ 不合格信号对照表 + 回退方法 |
+| [提示词生效判据.md](./docs/提示词生效判据.md) | 想搞懂「为什么我写的提示词没生效」 | 五道闸的判据（含 v2 对照表）、为什么提示词不能授权 |
 
 ### 三个必须知道的坑
 
@@ -785,9 +830,10 @@ if (!review.ok) return failed(exec, review.error)   // → { kind: 'deny' }
 
 | 项 | 值 |
 |---|---|
-| 兼容区间 | **`>=0.2.0 <0.3.0`**（同一 minor 内的补丁/预发布版本都接受） |
-| 逐点核对过 | `0.2.0-rc.2`（本机实测）、`0.2.1-rc.2`（下载厂商包逐条核对 F1–F11） |
+| 兼容区间 | **`>=0.2.0 <0.3.0`**（同一 minor 内的补丁/预发布版本都接受；区间内**含两套审查协议**，见下） |
+| 逐点核对过 | `0.2.0-rc.2`（本机实测）、`0.2.1-rc.2`（下载厂商包逐条核对 F1–F11）、`0.2.3-alpha.2`（v2 审查协议，F16） |
 | 判定方式 | 只比 `major.minor`，不看 `-rc.N` 标签——标签变化不影响内部事实表 |
+| 审查协议 | ≤ `0.2.1` = **v1**（单条四段文本）；≥ `0.2.3` = **v2**（多条消息 + `purpose: 'auto-review'`）。插件 0.3.9 起用 `detectReviewProtocol()` 自动分流，**不需要按版本手动配置** |
 
 插件启动时会读取**当前进程实际运行的那套 DSH** 的版本（从 `process.argv[1]` 上溯到
 安装目录，读 `@deepseek-ai/dsh/package.json`），与上面的区间比对。
@@ -812,5 +858,6 @@ if (!review.ok) return failed(exec, review.error)   // → { kind: 'deny' }
 - `tools/pre-execute` / `llm/stream` / 审查请求格式若被宿主改版，功能会静默失效 →
   用 `check-compat` 提前发现，或用上面的运行时版本告警提前察觉
 - 工作区档靠 `ENVIRONMENT.cwd` 做祖先/相等匹配：cwd 拿不到时只注入全局档
+  （v1 从四段文本里取，v2 从第一条 `ENVIRONMENT` 消息取，见 `cwdOfV2Messages()`）
 - 设置页的 `config` 块被写进 `cordis.patch.yml` 时，`name` 会被 config-editor
   解析成**绝对 file:// URL**。改它会让编辑器认不出此行而重复添加，**不要手动改**

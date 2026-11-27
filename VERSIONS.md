@@ -4,7 +4,10 @@
 > 宿主（DSH / `@deepseek-ai/*`）任何一次升级，都必须按本文流程复验；
 > 不兼容则发新版插件，并在下表追加一行。
 >
-> **当前兼容区间：`>=0.2.0 <0.3.0`**（已逐点核对 `0.2.0-rc.2`、`0.2.1-rc.2`）。
+> **当前兼容区间：`>=0.2.0 <0.3.0`**（已逐点核对 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.3-alpha.2`）。
+> ⚠️ 区间内**含两套审查请求协议**：≤`0.2.1` 是 **v1**（一条四段文本），
+> ≥`0.2.3` 是 **v2**（多条消息 + `purpose:'auto-review'`，见 §2.0.4 / F16）。
+> 插件 0.3.9 起由 `lib/compat.js` 的 `detectReviewProtocol()` 自动分流，**不需要按版本手工配置**。
 > ⚠️ 下表「出处」列的行号是 **0.2.0-rc.2** 时的快照。0.2.1-rc.2 已把
 > `dsh-api-gateway` 的 `lib/client.js` 拆成 `client.browser.js` / `client.node.js`，
 > **行号会漂移**——检索时请按「文件名 + 符号名」（如 `validateBinding`），别按旧行号。
@@ -18,7 +21,7 @@
 | # | 我们依赖的内部事实 | 出处（0.2.0-rc.2） | 一旦改动会怎样 |
 |---|---|---|---|
 | F1 | 审查器的 system prompt 以 `REVIEW_POLICY\nYou are the final authorization reviewer` 开头 | `dsh-experimental-auto-review/lib/index.js:20-41` | **认不出审查请求** → 功能③静默失效 |
-| F2 | 审查请求的 user 文本由 `ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION` 四段拼成 | 同上 `:322-333` | **提示词注不进去** → 功能③失效；`ENVIRONMENT.cwd` 取不到 → 工作区档不匹配 |
+| F2 | 审查请求的 user 文本由 `ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION` 四段拼成（**仅 v1，≤0.2.1**；0.2.3 起改为 v2 多条消息 + `purpose:'auto-review'`，见 §2.0.4 / F16） | 同上 `:322-333` | **提示词注不进去** → 功能③失效；`ENVIRONMENT.cwd` 取不到 → 工作区档不匹配 |
 | F3 | `readDecision()` 只接受「零或多个 reasoning 块 + 恰好一个 text 块 + 终止 `finish(stop)`」，且 finish 后不得再有 chunk | 同上 `:377-397` | 功能③的重发流若被改坏会被判协议违规 |
 | F4 | `permissionPresets` 的 `auto` 是保留名：不在 `presets` 表、不许成为默认值、只在 integration 存活期间出现在 `names` 里 | `dsh-permission-presets/lib/index.js:52,176,238-240,313-317` | 功能①失效或报错 |
 
@@ -55,7 +58,7 @@
 | **0.2.0** | `0.2.0-rc.2` | ✅ 已验证 | **新增功能④拒绝记录 + ⑤会话页签 + 会话级提示词**。都建立在**已有**内部事实上（判决形状 F12、右栏扩展点 F13），不需要新宿主能力；F1–F11 全部沿用。`scripts/denial-session-test.mjs` 46 项 + 既有 164 项全通过 |
 | **0.2.1** | `0.2.0-rc.2` | ✅ 已验证 | **只修 UI 排版，不碰宿主契约**：①拒绝记录卡片被 flex 压缩导致长文本叠字（§8）；②`ask` 标签 token 名写错导致白字淡底（§8.2）。F1–F13 全部沿用，`client-structure-test.mjs` 107 项全绿 |
 | **0.2.2** | `0.2.0-rc.2` | ✅ 已验证 | **只补判据文档，零代码改动**：把「提示词为什么不能授权」写成可复核的结论（五组对照实测 + 宿主按 `source.kind/rpcId` 认人类指令的机制），并纠正旧文档里「写『本次已获用户明确授权』有效」的错误说法。新增依赖事实 **F14**（见 §2.0.2），F1–F13 全部沿用 |
-| **0.3.0** | `0.2.0-rc.2` | ✅ 已验证 | **新增「允许事项」通道（工作区）**：工作区档拆成 `note.md`（限制事项 / `constraint`）与 `grants.md`（允许事项 / `human-instruction`）。生效判据 = 正文 sha256 等于只追加台账 `grants.jsonl` 里该作用区最后一条 `confirm`；未确认的草稿**不参与注入**。确认动作由 Web UI 触发（CLI 仅兜底）。F14 的 role 语义 + F15 的边界声明 |
+| **0.3.0** | `0.2.0-rc.2` | ✅ 已验证 | **新增「允许事项」通道（工作区）**：工作区档拆成 `note.md`（限制事项 / `constraint`）与 `grants.md`（允许事项 / `human-instruction`，**0.2.3 起为 `user-instruction`**）。生效判据 = 正文 sha256 等于只追加台账 `grants.jsonl` 里该作用区最后一条 `confirm`；未确认的草稿**不参与注入**。确认动作由 Web UI 触发（CLI 仅兜底）。F14 的 role 语义 + F15 的边界声明 |
 | **0.3.1** | `0.2.0-rc.2` | ✅ 已验证 | **允许事项扩到三档**（全局 `global-grants.md` / 工作区 `grants.md` / 会话 `<id>.grants.md`），各自独立确认、独立注入；RPC 泛化为 `readGrants/writeGrants/confirmGrants(kind, target)`；设置页与右栏页签按「限制事项 / 允许事项」两分区重排；「AutoReview 管理」全面改名为**自动审批助手**。`grants-test`（并扩展到全局/三档断言）+ 既有 387 项全通过 |
 | **0.3.2** | `0.2.0-rc.2` | ✅ 已验证 | **纯 UI 分区**：页签与设置页各自加「限制事项 / 允许事项」切换条（`.arc-segment`），同一时刻只显示一个分区，工作区条目也只渲染当前分区那一块。零宿主契约变化，`client-structure-test` 111 项全绿 |
 | **0.3.4** | `0.2.0-rc.2` | ✅ 已验证 | **编辑区按层级拆开，区内再切通道**：右栏页签 = 层级（全局 / 本工作区 / 本会话）→ 每个层级一个独立编辑区 → 区内 tab 切「允许事项 / 限制事项」；设置页同构（全局区块与每个工作区区块各自带允许/限制 tab，互不影响）。`client-structure-test` 113 项全绿 |
@@ -63,6 +66,9 @@
 | **0.3.6** | `0.2.0-rc.2` | ✅ 已验证 | **修两个设置页 bug**：① 工作区只能"先写限制事项"才能建，导致无法直接添加允许事项 —— 现在只填路径即可建档（后端空串只建目录 + `meta.json`）；② 清空限制事项会把整个工作区档删掉（`grants.md`/`meta.json` 一起没了，该工作区从列表消失）—— 现在空串只删 `note.md`，允许事项与档保留。删整档仍走 `rm-workspace` / UI 删除。`prompt-store-test` 51 项 + `client-structure-test` 117 项全绿 |
 | **0.3.7** | `0.2.0-rc.2` | ✅ 已验证 | **新增工作区时可选通道**：新增表单加「限制事项 / 允许事项」选择器，填的文字按所选通道写入（`note.md` 或 `grants.md`）；建档后新条目直接打开对应 tab；提示词留空即可只建档。`client-structure-test` 118 项全绿 |
 | **0.3.8** | `0.2.0-rc.2` | ✅ 已验证 | **设置页选择框两处改进**：① 层级下拉的占位文字改为「工作区…」，并按宿主工作区注册表把选项显示为「名称 — 路径」（选中后同样显示名称），工作区条目头部也带名称；② 新增工作区的下拉过滤掉**已配过提示词档**的工作区，避免重复建档。`client-structure-test` 120 项全绿 |
+| **0.3.9** | `0.2.3-alpha.2` | ✅ 已验证 | **适配宿主 0.2.3 的 v2 审查协议**（F16，见 §2.0.4）。宿主把审查请求从「一条四段文本」整体重构为「多条消息 + `purpose:'auto-review'`」，旧代码两条判定（`messages.length === 1` + 搜 `PROJECT_INSTRUCTIONS`）**全部落空 → 功能③静默失效**。现改为 `detectReviewProtocol()` 双协议识别与双路径注入；v1 行为逐字节不变。另修：`fail` 类拒绝记录不再提供「追加为提示词」按钮（会把审查器故障写成授权草稿）。`selftest` 61 项（含 21 项 v2）+ `client-structure-test` 122 项 + 其余 8 套件，共 400+ 项全绿 |
+| **0.3.10** | `0.2.3-alpha.2` | ✅ 已验证 | **修功能①静默失效**（F17，见 §2.0.5）第一半：0.2.3 给 `session/created` 加了只读窗口，在其回调里 append 会抛错 → 切预设必然失败，而旧代码吞成 `warn()` 被日志过滤，连 `probe.log` 都没痕迹。改挂 `agent/created`（在 session announce 之后触发，会话已可写），并**逐步写探针**、**跳过子会话**。`selftest` 71 项全绿 |
+| **0.3.11** | `0.2.3-alpha.2` | ✅ 已验证 | **修功能①第二半 + 实测通过**：0.3.10 后探针显示每个会话都 `skip seeded` —— 因为 0.2.3 的 Session 构造器只要 `seed !== undefined`（空数组也算）就写 `session/end-seed`，投影 `seeded` **对全新会话也恒为 true**；真正表示"继承自历史"的是 `header.isSeeded`。改为按 `header.isSeeded` 判定，并**双钩子**（`session/created` + `agent/created`，WeakSet 去重）、**只读窗口自动重试**（仅认该错误，最多 5 次）、**取不到 session 也留痕**。实测 `probe.log`：`switched session=... workspace-write->auto via=agent/created`，且 `retry-after-readonly attempt=1` 证明重试确实救回了该次。`selftest` 87 项全绿 |
 
 ### 2.0.1 0.2.0 新增依赖的两条内部事实
 
@@ -80,7 +86,7 @@
 
 | # | 我们依赖的内部事实 | 出处（0.2.0-rc.2） | 一旦改动会怎样 |
 |---|---|---|---|
-| **F14** | 审查器按 `source` **结构**给每条历史定角色：`isHumanInstruction = source.kind === "user" && typeof source.rpcId === "string"`；`isProjectInstruction = source.kind === "agent-instructions"` → 强制 `constraint`；其余落 `direct-parent-instruction` / `checkpoint` / `fact`。授权 `medium` 的**只有** `human-instruction` | `dsh-experimental-auto-review/lib/index.js:89-125`（`isHumanInstruction` / `isProjectInstruction` / `textRole` / `filteredUserEntries`） | 不是崩溃，是**语义漂移**：若厂商改了 `rpcId` 判定条件，或让别的 source 也算人类指令，则「提示词不能授权」这条结论、以及本插件 `role:'constraint'` 的定位口径都要重写 |
+| **F14** | 审查器按 `source` **结构**给每条历史定角色：`isHumanInstruction = source.kind === "user" && typeof source.rpcId === "string"`；`isProjectInstruction = source.kind === "agent-instructions"` → 强制 `constraint`；其余落 `direct-parent-instruction` / `checkpoint` / `fact`。授权 `medium` 的**只有** `human-instruction`（**0.2.3 起为 `user-instruction`**，并新拆出 `direct-parent-instruction`，见 §2.0.4） | `dsh-experimental-auto-review/lib/index.js:89-125`（`isHumanInstruction` / `isProjectInstruction` / `textRole` / `filteredUserEntries`） | 不是崩溃，是**语义漂移**：若厂商改了 `rpcId` 判定条件，或让别的 source 也算人类指令，则「提示词不能授权」这条结论、以及本插件 `role:'constraint'` 的定位口径都要重写 |
 
 > F14 是 **0.2.2 的判据文档**所依据的事实，不影响任何代码路径；
 > 它失效时插件照常工作，只是 `docs/提示词生效判据.md` §8 的结论需要重核。
@@ -99,12 +105,68 @@
 判定只比 `major.minor`，不看 `-rc.N` 标签；`lib/compat.js` 的
 `VERIFIED_HOST_VERSIONS` 记录**逐点核对过**的版本，未列的区间内版本按不告警处理。
 
+> ⚠️ **区间内有两种审查协议，别把版本判定当协议判定**：版本区间只决定"要不要告警"，
+> **协议**由 `detectReviewProtocol()` 在每次审查请求上现判（`'v1' | 'v2' | null`）。
+> 也就是说同一份插件代码在 `0.2.1-rc.2` 跑 v1 路径、在 `0.2.3-alpha.2` 跑 v2 路径，
+> 两条路径互不影响。协议对应关系：**≤0.2.1 → v1**（单条四段文本）；
+> **≥0.2.3 → v2**（多条消息 + `purpose: 'auto-review'`）。详见 §2.0.4。
+
+### 2.0.4 0.3.9 适配的破坏性变更（F16）：审查请求协议 v1 → v2
+
+**这是本插件历史上第一次真正撞上厂商的破坏性变更。**
+
+| 维度 | v1（≤0.2.1-rc.2） | v2（≥0.2.3-alpha.2） |
+|---|---|---|
+| messages 条数 | **恰好 1 条** | **多条**（环境 + 每个保留项一条，最后一条是待审查调用） |
+| 环境段 | `ENVIRONMENT\n\n<json>`（双换行，四段拼接的第一段） | `ENVIRONMENT\n<json>`（**单**换行，独立第一条消息） |
+| 提示词锚点 | `PROJECT_INSTRUCTIONS\n\n<json 数组>` | **不存在**（段落概念整体消失） |
+| 历史 | `FILTERED_HISTORY` 段 | 每条消息正文是一个条目 JSON 对象 |
+| 待审查动作 | `PENDING_ACTION` 段 | 最后一条消息 |
+| 显式标记 | 无 | `options.purpose === 'auto-review'` |
+| 角色命名 | `human-instruction` / `direct-parent-instruction` / `checkpoint` / `fact` | `user-instruction` / `direct-parent-instruction` / `checkpoint` / `fact`（原 `human-instruction` 拆分） |
+
+**失效表现**：旧 `isReviewRequest()` 要求 `messages.length === 1` 且能搜到
+`PROJECT_INSTRUCTIONS`，v2 下两条都不满足 → 返回 false → 功能③（三档提示词注入）
+**静默失效**：不报错、不崩溃、`apply-done` 照常，只是提示词再也没进过审查请求。
+2026-11-27 升级后 `probe.log` 里 `review-request-seen` 计数归零即为证据。
+
+**修复口径**：`lib/compat.js` 新增 `detectReviewProtocol()` 返回 `'v1' | 'v2' | null`，
+`injectPromptIntoV2Messages()` 负责 v2 注入，`cwdOfV2Messages()` 负责取 cwd；
+`lib/index.js` 的 `rewrittenOptions()` 按协议分支。**v1 路径代码一行未改**，
+所以仍在 0.2.0 / 0.2.1 上运行的用户行为逐字节不变。
+
+v2 注入条目形状（对齐审查器的 `filteredUserEntries()`）：
+`{kind:'user-message', role:'constraint'|'user-instruction', source, content:[textBlock]}`，
+序列化成 JSON 作为一条新的 user 消息，**插在最后一条（待审查调用）之前**。
+
+> ⚠️ 允许事项在 v2 下用 `role: 'user-instruction'`（人类确认过 → 语义最接近真人输入）。
+> `source` 元数据不会替条目升级权限，真正起作用的是 `role`。
+
+### 2.0.5 0.3.10 / 0.3.11 修的第二处破坏性变更（F17）：`session/created` 只读窗口 + `seeded` 语义漂移
+
+| 维度 | ≤0.2.1 | 0.2.3-alpha.2 |
+|---|---|---|
+| `session/created` 派发期间能否 append | 可以 | **不可以**：`publicationEntry()` 抛 `session "<id>" cannot append before session/created completes` |
+| 切预设的可行时机 | 回调内直接 `presets.set()` | 必须等 `session/created` 派发结束；`agent/created` 在其后发出 |
+| `permissions` 投影的 `seeded` | 表示"恢复/分叉会话" | **对所有会话恒为 true**：构造器只要 `seed !== undefined`（**空数组也算**）就 append `session/end-seed` |
+| 真正的"继承自历史"标记 | — | `session.header.isSeeded`（fork 显式 true，新会话默认 false） |
+
+**失效表现**：功能①（新会话默认 auto）**静默失效**，且分两个阶段暴露：
+1. 0.3.9 及更早挂在 `session/created` 上 → append 必然抛只读窗口错误 → 被吞成 `warn()`（日志级别过滤）→ `probe.log` **零痕迹**。
+2. 0.3.10 改挂 `agent/created` 后能跑到了，但用投影 `seeded` 做护栏 → **每个会话都是 seeded=true** → 全部 `skip seeded`，仍然不生效。
+
+**修复（0.3.11）**：
+- 护栏改用 `session.header.isSeeded === true`（只挡真正的恢复/分叉会话）；
+- **同时**监听 `session/created` 与 `agent/created`，用一个 `WeakSet` 去重（覆盖"只建会话、暂不建 agent"的路径）；
+- 命中只读窗口错误时**自动推迟重试**（最多 5 次，仅认这一句错误，别的错误绝不重试以免掩盖真 bug）；
+- **每一步都写探针**，包括"取不到 session"也要留痕（旧版正是静默 return 导致无法定位）。
+
 ### 2.1 0.2.1-rc.2 的核对结论（为什么敢声明兼容）
 
 | 事实 | 0.2.1-rc.2 现状 | 判定 |
 |---|---|---|
-| **F1** `REVIEW_POLICY` 开头 | 第 20 行起仍为 `REVIEW_POLICY⏎You are the final authorization reviewer…` | ✅ 未变 |
-| **F2** 四段拼接 | `reviewUserText()` 仍依次拼 `ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION` | ✅ 未变 |
+| **F1** `REVIEW_POLICY` 开头 | 第 20 行起仍为 `REVIEW_POLICY⏎You are the final authorization reviewer…` | ✅ 未变（0.2.3-alpha.2 亦未变） |
+| **F2** 四段拼接 | `reviewUserText()` 仍依次拼 `ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION` | ✅ 0.2.1 未变；**0.2.3 已改为 v2，见 §2.0.4** |
 | **F3** 判决协议 | `readDecision()` 仍是「零或多个 reasoning + 一个 text + 终止 finish(stop)」；`parseDecision()` allow 形态仍是 `{risk, decision}` 两成员 | ✅ 未变 |
 | **F4** `auto` 保留名 | `AUTO_PRESET = "auto"`；`names` 仍含 auto；`defaultOptions` 仍不含 | ✅ 未变 |
 | **F5** `$mount` 串行队列 | `async $mount(contribution)` 仍走 `this.enqueue(...)` | ✅ 未变 |
@@ -129,8 +191,9 @@
 **验证过的包版本**（`lib/compat.js` 的 `VERIFIED_PACKAGES`，**只用于诊断输出，不参与判定**）：
 
 ```
-# 功能①②③ 的判定基础（0.2.0-rc.2 与 0.2.1-rc.2 均已核对）
-@deepseek-ai/dsh-experimental-auto-review  0.2.0-rc.2 / 0.2.1-rc.2
+# 功能①②③ 的判定基础（0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.3-alpha.2 均已核对；
+# 0.2.3 换了审查协议，F2 已演进为 F16 双协议，见 §2.0.4）
+@deepseek-ai/dsh-experimental-auto-review  0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.3-alpha.2
 @deepseek-ai/dsh-permission-presets        0.2.0-rc.2 / 0.2.1-rc.2
 @deepseek-ai/dsh-llm                       0.2.0-rc.2
 @deepseek-ai/dsh-session                   0.2.0-rc.2
@@ -153,17 +216,44 @@
 ### 3.1 一键自检（先跑这个）
 
 ```bash
-node lib/manage.js check-compat
+node bin/manage.mjs check-compat
 ```
 
-期望输出：
+期望输出（0.3.9 起把两套协议**分别**打出来，一眼看出当前宿主走哪条路）：
 
 ```
-审查请求识别（正例）：PASS
+v1 协议识别（一条四段文本，≤0.2.1）：PASS
+v2 协议识别（多条消息，≥0.2.3）：PASS
 主对话请求识别（应判否）：PASS
+注入：v1 PASS
+注入：v2 PASS
 ```
+
+> 两条「协议识别」都应该是 PASS —— 它们是对**构造出来的样例**做判定，
+> 不依赖当前宿主版本。若某一条 FAIL，说明 `lib/compat.js` 的判定逻辑被改坏了。
 
 任一项 FAIL → **功能②③已失效**，进入 3.2。
+
+### 3.1.1 当前宿主走的是哪条协议（必查）
+
+`check-compat` 不能告诉你**线上**走的是 v1 还是 v2，只有真实审查请求能。方法：
+
+```powershell
+# 触发一次会被审查的调用（例如一条普通 pwsh 命令）后看最后几条
+Get-Content "$env:DSH_HOME\auto-review\probe.log" -Tail 10 |
+  Select-String "review-request-seen|prompt-injected"
+```
+
+| 现象 | 含义 | 处理 |
+|---|---|---|
+| `prompt-injected (replay) proto=v1 …` | 走 v1 路径（≤0.2.1 宿主），正常 | 无 |
+| `prompt-injected (replay) proto=v2 …` | 走 v2 路径（≥0.2.3 宿主），正常 | 无 |
+| 有 `review-request-seen`、**没有** `prompt-injected` | 认出审查请求了，但没注入 | 提示词三档全空 / 或 `composed` 为空，查 `list` |
+| **连 `review-request-seen` 都没有** | **协议识别失配**（0.2.3 升级就是这个症状） | 进 3.2 核 F1/F2 与 `purpose` 标记，再改 `detectReviewProtocol()` |
+
+**升级后必查这一条**：审查请求到底是**单条消息**还是**多条消息**、
+以及有没有 `purpose: 'auto-review'`。这两件事决定 `detectReviewProtocol()` 的返回值，
+判定顺序是「system 指纹 → `purpose` → v1 四段文本」，详见 §2.0.4。
 
 ### 3.2 源码校验（check-compat 失败或宿主大版本变更时）
 
@@ -183,7 +273,8 @@ Get-ChildItem $base -Directory | Where-Object { $_.Name -like '@deepseek-ai+dsh-
 | 检查项 | 怎么查 | 通过判据 |
 |---|---|---|
 | **F1** 审查 system 开头 | 搜 `const REVIEW_POLICY = ` | 下一行仍以 `You are the final authorization reviewer` 开头 |
-| **F2** 四段拼接 | 搜 `reviewUserText` | 仍依次拼 `ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION` |
+| **F2** 审查请求形状 | 搜 `reviewUserText`（v1）与 `reviewMessages`（v2） | 二者**必居其一**：v1 仍依次拼 `ENVIRONMENT / PROJECT_INSTRUCTIONS / FILTERED_HISTORY / PENDING_ACTION`；v2 返回**多条**消息、第一条是 `ENVIRONMENT\n<json>`、最后一条是待审查调用。**两个函数都在 → 说明厂商留了兼容分支，重点核 `purpose` 到底在哪条路径上设置** |
+| **F2b** 协议标记 | 搜 `purpose` 与 `'auto-review'` | v2 上 `purpose: 'auto-review'` 仍被设置（这是 `detectReviewProtocol()` 的第一优先判据）。**它若改名或去掉，v2 会退化成靠文本结构判，识别率下降** |
 | **F3** 判决协议 | 搜 `readDecision` 与 `parseDecision` | 仍是「一到多个 reasoning + 一个 text + finish(stop)」；allow 形态仍是 `{risk, decision}` 两成员 |
 | **F4** auto 保留名 | 搜 `AUTO_PRESET` 与 `registerAuto` | `names` 仍含 auto；`defaultOptions` 仍不含 auto |
 
@@ -192,8 +283,13 @@ Get-ChildItem $base -Directory | Where-Object { $_.Name -like '@deepseek-ai+dsh-
 1. **不发新版也不要紧的降级**：F1 失配只是让功能③静默失效，不影响宿主；
    插件会打 warn 日志（`拦截审查请求时出错` 或识别不到）。
 2. **必须发新版的情况**：
-   - F1/F2 变了 → 改 `lib/compat.js` 的 `REVIEW_SYSTEM_FINGERPRINT` /
-     `PROJECT_INSTRUCTIONS_ANCHOR`（以及 `cwdOfReviewText` 的锚点）
+   - F1 变了 → 改 `lib/compat.js` 的 `REVIEW_SYSTEM_FINGERPRINT`
+   - F2 变了（形状换了、不是加协议）→ 在 `detectReviewProtocol()` 里加分支并新增
+     一个 `REVIEW_PROTOCOL` 代号 + 对应注入函数；**不要改 v1 路径**
+     （`injectPromptIntoReviewText` 的 `PROJECT_INSTRUCTIONS_ANCHOR` / `cwdOfReviewText` 锚点
+     只在 v1 分支里用，别为了新协议去动它们）
+   - F2b 变了（`purpose` 改名）→ 改 `detectReviewProtocol()` 里那一行 `purpose === 'auto-review'`，
+     并同步 §2.0.4 的对照表与 `check-compat` 的样例
    - F3 变了 → 改 `lib/replay.js` 的重发流（注意：早期版本里的 `allowChunks()`
      已随"不吞请求、只注入"的设计一起删除，现在重发流原样转发 chunk）
    - F4 变了 → 改功能①的切换逻辑（`mountDefaultPreset`）
@@ -261,18 +357,40 @@ const denialReason = decision.kind === "allow" ? this.guardReason(exec) : decisi
 
 | 限制 | 说明 |
 |---|---|
-| `PROJECT_INSTRUCTIONS` 是 constraint | REVIEW_POLICY 明文：constraint **只能收窄**，不能授权；任何指令都不能降低风险等级。所以提示词能让审查更准、更少误判，但**不能让 medium 变 low**。 |
-| 工作区档只能按 `ENVIRONMENT.cwd` 匹配 | 审查请求里没有 `workspaceId`，所以工作区档靠 `meta.json` 的 path 与 `ENVIRONMENT.cwd` 做祖先/相等匹配，多命中取路径最长者。cwd 拿不到时只注入全局档。 |
+| `PROJECT_INSTRUCTIONS` 是 constraint | REVIEW_POLICY 明文：constraint **只能收窄**，不能授权；任何指令都不能降低风险等级。所以提示词能让审查更准、更少误判，但**不能让 medium 变 low**。**双协议同义**：v1（≤0.2.1）注入点就是 `PROJECT_INSTRUCTIONS` 段；v2（≥0.2.3）该段消失，改为独立 user 消息，`role` 仍是 `constraint`。 |
+| 工作区档只能按 `ENVIRONMENT.cwd` 匹配 | 审查请求里没有 `workspaceId`，所以工作区档靠 `meta.json` 的 path 与 `ENVIRONMENT.cwd` 做祖先/相等匹配，多命中取路径最长者。cwd 拿不到时只注入全局档。v1 从四段文本取（`cwdOfReviewText()`），v2 从第一条 `ENVIRONMENT` 消息取（`cwdOfV2Messages()`）。 |
 | 命令类工具没有静态放行 | 命令的副作用无法静态判定，一律交给 auto review；已删除的正则白名单与静态底线不再提供任何"免审白名单"能力。 |
 | `run_code`（PTC）外层盲区 | auto-review 有意跳过 `run_code` 外层；静态放行也只处理根调用（`exec.parent === undefined`）。 |
 | 审查器失败即拒绝 | 若我们把审查流改坏，auto-review 会以 `review failed` 拒掉调用。这是 F3 必须严格对齐的原因。 |
 
 ---
 
-## 6. 设置页与提示词文件通道的升级检查清单（F5–F11）
+## 6. 设置页与提示词文件通道的升级检查清单（F5–F11，含审查协议 F16）
 
 宿主升级后，**除了 §3 的 `check-compat`，还要按本节复验设置页**。
 这一组失配的症状是「界面看着正常，但某个操作没反应」，不崩溃、不报错。
+审查协议（F16）也在这里复验——它失配时症状更隐蔽：**设置页完全正常，提示词却是白写的**。
+
+### 6.0 ⚠️ 先过这一条：审查请求是单条还是多条
+
+设置页全绿**不代表功能③还活着** —— 0.2.3 升级时设置页一切正常，
+失效的恰恰是审查请求的识别（§2.0.4）。所以本节第一件事是确认协议：
+
+```powershell
+# 触发一次会被审查的调用后，看最后一行的 proto=
+Get-Content "$env:DSH_HOME\auto-review\probe.log" -Tail 20 |
+  Select-String "review-request-seen|prompt-injected"
+```
+
+| 要确认的事 | 怎么确认 | 判据 |
+|---|---|---|
+| **审查请求是单条消息还是多条** | 看 `probe.log` 的 `proto=`；或读厂商包 `dsh-experimental-auto-review/lib/index.js` 里 `reviewUserText`（单条）还是 `reviewMessages`（多条） | `proto=v1` ↔ 单条四段文本；`proto=v2` ↔ 多条消息 |
+| **有没有 `purpose: 'auto-review'`** | 搜 `purpose` 与 `'auto-review'` | v2 上必须有，且是 `detectReviewProtocol()` 的**第一优先判据**（system 指纹之后） |
+| **协议识别函数是否还认得出** | `node bin/manage.mjs check-compat` | 「v1 协议识别」「v2 协议识别」两行都 PASS；另有 `主对话请求识别（应判否）PASS` 防误认 |
+
+**三者都对不上 → 直接跳到 §3.3，改 `lib/compat.js` 的 `detectReviewProtocol()`。**
+不要先动设置页那边（F5–F11），它们的症状不同：那边是"点保存没反应"，
+这边是"提示词写对了却再也没进过审查请求"。
 
 ### 6.1 一键冒烟（最快）
 
@@ -297,6 +415,7 @@ Get-Content "$env:DSH_HOME\auto-review\prompts\global.md" -Raw
 | **F9** | 搜 `isVolatilePath` / `volatile` 投影 | 仍只投影 volatile 字段；零 volatile 字段的条目仍被丢弃 |
 | **F10** | 看 `dsh-client-ui-settings/lib/types/client/config-form-types.d.ts` | `ConfigFormSnapshot` 仍有 `status/value/writable`；`ConfigForm` 仍有 `set/unset/mutate` |
 | **F11** | 看 `dsh-config-editor/lib/index.js` 的行定位逻辑 | 仍按 `id + name` 定位；**仍不要把 patch 里那条 `name` 手改成相对路径** |
+| **F16** | 搜 `reviewUserText` / `reviewMessages`，以及 `purpose` 与 `'auto-review'` | 审查请求协议能被 `detectReviewProtocol()` 分成 v1 / v2 两支；v2 的 `purpose: 'auto-review'` 仍在。**判定与修复见 §2.0.4、§3.1.1、§6.0**（这一条不属 F5–F11 组，列在此处只为「升级后一次核完」） |
 
 ### 6.3 兼容性断裂时改哪里
 
@@ -309,6 +428,7 @@ Get-Content "$env:DSH_HOME\auto-review\prompts\global.md" -Raw
 | F9 | `lib/schema.js`（确保新字段都 `.volatile()`） |
 | F10 | `client.js` 里所有 `form.set/unset/mutate` 与快照读取 |
 | F11 | 无代码可改——这是**用户操作禁令**，只能写进文档 |
+| F16 | `lib/compat.js`：`detectReviewProtocol()`（加分支 / 改 `purpose` 字面量）、新增或调整注入函数；`lib/index.js` 的 `rewrittenOptions()` 同步分支；`lib/manage.js` 的 `check-compat` 样例 |
 
 ### 6.4 三个最容易重新踩回去的坑
 
