@@ -3,7 +3,7 @@
 > **首发执行计划**（逐条照着做、带勾选框的那种）见 [RELEASE-PLAN.md](./RELEASE-PLAN.md)。
 > 本文是**长期维护手册**：安装、验证、四级回退、发布规格。
 >
-> 适用版本：`dsh-auto-review-custom@0.3.8`，适配宿主 `0.2.0-rc.2`
+> 适用版本：`dsh-auto-review-custom@0.3.12`，适配宿主 `>=0.2.0 <0.4.0`（已逐点核对 `0.3.0-rc.4`）
 > 本文所有命令都在 **Windows + PowerShell** 下验证过。
 
 ---
@@ -390,15 +390,15 @@ lib/session-cwd.js  lib/session-prompts.js  lib/typert.js
 
 ### 4.4 `peerDependencies` 策略（重要）
 
-当前写死 `0.2.0-rc.2`，**宿主升级后会装不上**。发布前建议放宽为：
+当前随 `lib/compat.js` 的声明同步放宽（`0.3.0-rc.4` 已验证，兼容 0.2.x / 0.3.x）：
 
 ```json
 "peerDependencies": {
-  "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2 <0.3.0",
-  "@deepseek-ai/dsh-permission-presets": ">=0.2.0-rc.2 <0.3.0",
-  "@deepseek-ai/dsh-session": ">=0.2.0-rc.2 <0.3.0",
-  "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0",
-  "@deepseek-ai/dsh-workspace": ">=0.2.0-rc.2 <0.3.0"
+  "@deepseek-ai/dsh-llm": ">=0.2.0-rc.2 <0.4.0",
+  "@deepseek-ai/dsh-permission-presets": ">=0.2.0-rc.2 <0.4.0",
+  "@deepseek-ai/dsh-session": ">=0.2.0-rc.2 <0.4.0",
+  "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.4.0",
+  "@deepseek-ai/dsh-workspace": ">=0.2.0-rc.2 <0.4.0"
 }
 ```
 

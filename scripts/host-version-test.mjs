@@ -56,23 +56,28 @@ check(
 )
 
 console.log('\n[区间判定本身]')
-// 用户明确要求覆盖 0.2.0 与 0.2.1-rc.2 两端。
+// 兼容声明覆盖 0.2.x 与 0.3.x 两个 minor；0.2.0/0.2.1-rc.2 的历史支持不能丢。
 check('0.2.0-rc.2 判为兼容', isSupportedHostVersion('0.2.0-rc.2'))
 check('0.2.1-rc.2 判为兼容', isSupportedHostVersion('0.2.1-rc.2'))
 check('0.2.0 正式版判为兼容', isSupportedHostVersion('0.2.0'))
 check('0.2.5 判为兼容（同 minor）', isSupportedHostVersion('0.2.5'))
-check('0.3.0 判为不兼容（换 minor）', !isSupportedHostVersion('0.3.0'))
+check('0.2.3-alpha.2 判为兼容（v2 协议）', isSupportedHostVersion('0.2.3-alpha.2'))
+check('0.3.0-rc.4 判为兼容（本轮已验证）', isSupportedHostVersion('0.3.0-rc.4'))
+check('0.3.0 正式版判为兼容', isSupportedHostVersion('0.3.0'))
+check('0.3.9 判为兼容（同 minor）', isSupportedHostVersion('0.3.9'))
+check('0.4.0 判为不兼容（换 minor）', !isSupportedHostVersion('0.4.0'))
 check('0.1.5-rc.3 判为不兼容（旧 minor）', !isSupportedHostVersion('0.1.5-rc.3'))
 check('解析不出的版本判为不兼容', !isSupportedHostVersion('not-a-version'))
 check(
-  '两个已核对版本都在区间内',
+  '所有逐点核对版本都在区间内',
   VERIFIED_HOST_VERSIONS.every((version) => isSupportedHostVersion(version)),
 )
+check('0.3.0-rc.4 在逐点核对清单里', VERIFIED_HOST_VERSIONS.includes('0.3.0-rc.4'))
 check(
   '区间常量与 expected 自洽',
   SUPPORTED_HOST_VERSION ===
-    `>=${SUPPORTED_HOST_RANGE.major}.${SUPPORTED_HOST_RANGE.minor}.0 ` +
-      `<${SUPPORTED_HOST_RANGE.major}.${SUPPORTED_HOST_RANGE.minor + 1}.0`,
+    `>=${SUPPORTED_HOST_RANGE.major}.${SUPPORTED_HOST_RANGE.minMinor}.0 ` +
+      `<${SUPPORTED_HOST_RANGE.major}.${SUPPORTED_HOST_RANGE.maxMinorExclusive}.0`,
 )
 
 console.log('\n[不误报]')

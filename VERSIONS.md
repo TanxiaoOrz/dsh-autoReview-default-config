@@ -4,7 +4,7 @@
 > 宿主（DSH / `@deepseek-ai/*`）任何一次升级，都必须按本文流程复验；
 > 不兼容则发新版插件，并在下表追加一行。
 >
-> **当前兼容区间：`>=0.2.0 <0.3.0`**（已逐点核对 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.3-alpha.2`）。
+> **当前兼容区间：`>=0.2.0 <0.4.0`**（覆盖 0.2.x / 0.3.x；已逐点核对 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.3-alpha.2`、`0.3.0-rc.4`）。
 > ⚠️ 区间内**含两套审查请求协议**：≤`0.2.1` 是 **v1**（一条四段文本），
 > ≥`0.2.3` 是 **v2**（多条消息 + `purpose:'auto-review'`，见 §2.0.4 / F16）。
 > 插件 0.3.9 起由 `lib/compat.js` 的 `detectReviewProtocol()` 自动分流，**不需要按版本手工配置**。
@@ -69,6 +69,7 @@
 | **0.3.9** | `0.2.3-alpha.2` | ✅ 已验证 | **适配宿主 0.2.3 的 v2 审查协议**（F16，见 §2.0.4）。宿主把审查请求从「一条四段文本」整体重构为「多条消息 + `purpose:'auto-review'`」，旧代码两条判定（`messages.length === 1` + 搜 `PROJECT_INSTRUCTIONS`）**全部落空 → 功能③静默失效**。现改为 `detectReviewProtocol()` 双协议识别与双路径注入；v1 行为逐字节不变。另修：`fail` 类拒绝记录不再提供「追加为提示词」按钮（会把审查器故障写成授权草稿）。`selftest` 61 项（含 21 项 v2）+ `client-structure-test` 122 项 + 其余 8 套件，共 400+ 项全绿 |
 | **0.3.10** | `0.2.3-alpha.2` | ✅ 已验证 | **修功能①静默失效**（F17，见 §2.0.5）第一半：0.2.3 给 `session/created` 加了只读窗口，在其回调里 append 会抛错 → 切预设必然失败，而旧代码吞成 `warn()` 被日志过滤，连 `probe.log` 都没痕迹。改挂 `agent/created`（在 session announce 之后触发，会话已可写），并**逐步写探针**、**跳过子会话**。`selftest` 71 项全绿 |
 | **0.3.11** | `0.2.3-alpha.2` | ✅ 已验证 | **修功能①第二半 + 实测通过**：0.3.10 后探针显示每个会话都 `skip seeded` —— 因为 0.2.3 的 Session 构造器只要 `seed !== undefined`（空数组也算）就写 `session/end-seed`，投影 `seeded` **对全新会话也恒为 true**；真正表示"继承自历史"的是 `header.isSeeded`。改为按 `header.isSeeded` 判定，并**双钩子**（`session/created` + `agent/created`，WeakSet 去重）、**只读窗口自动重试**（仅认该错误，最多 5 次）、**取不到 session 也留痕**。实测 `probe.log`：`switched session=... workspace-write->auto via=agent/created`，且 `retry-after-readonly attempt=1` 证明重试确实救回了该次。`selftest` 87 项全绿 |
+| **0.3.12** | `0.3.0-rc.4` | ✅ 已验证 | **适配声明扩到 0.3.x（无审查/放行逻辑改动）**：2026-12-18 宿主再升级后，逐条复核 F1–F17 在 `0.3.0-rc.4` 全部成立（§2.0.6）；更新 `lib/compat.js` 的区间与逐点核对清单、`package.json` peer 区间、`host-version-test` 与文档。另修 `doctor`：0.3.6 起允许「只配允许事项（`note.md` 合法缺失）」，0.3.7 起允许空工作区档，旧检查却把它们报成 `[FAIL] note.md 缺失`；改为按 `note.md` / `grants.md` 实际内容报 `[OK]`/`[INFO]`，坏档仍按 `meta.json` 错误报 `[FAIL]`。真实 `probe.log`：`prompt-injected proto=v2` 250/250、`default-preset: switched ... ->auto via=agent/created`、`static-allow` 均正常。9 套测试全绿 |
 
 ### 2.0.1 0.2.0 新增依赖的两条内部事实
 
@@ -101,9 +102,10 @@
 > （读凭据本身是被审查器硬拒的动作）；② 把确认动作委托给宿主原生 approval 通道。
 > 两者都要单独设计，不要以为加个哈希就安全了。
 
-**兼容区间**：`>=0.2.0 <0.3.0`（同一 minor 内的补丁与预发布版本都接受）。
-判定只比 `major.minor`，不看 `-rc.N` 标签；`lib/compat.js` 的
-`VERIFIED_HOST_VERSIONS` 记录**逐点核对过**的版本，未列的区间内版本按不告警处理。
+**兼容区间**：`>=0.2.0 <0.4.0`（0.2.x 与 0.3.x 的补丁/预发布版本都接受）。
+判定只比 `major` 与 `minor` 是否落在 `[minMinor, maxMinorExclusive)`（即 0.2.x / 0.3.x），
+不看 `-rc.N` 标签；`lib/compat.js` 的 `VERIFIED_HOST_VERSIONS` 记录**逐点核对过**的版本，
+未列的区间内版本按不告警处理。
 
 > ⚠️ **区间内有两种审查协议，别把版本判定当协议判定**：版本区间只决定"要不要告警"，
 > **协议**由 `detectReviewProtocol()` 在每次审查请求上现判（`'v1' | 'v2' | null`）。
@@ -161,6 +163,33 @@ v2 注入条目形状（对齐审查器的 `filteredUserEntries()`）：
 - 命中只读窗口错误时**自动推迟重试**（最多 5 次，仅认这一句错误，别的错误绝不重试以免掩盖真 bug）；
 - **每一步都写探针**，包括"取不到 session"也要留痕（旧版正是静默 return 导致无法定位）。
 
+### 2.0.6 0.3.12 的 0.3.0-rc.4 复验结论（为什么敢把区间扩到 0.3.x）
+
+2026-12-18 宿主从 `0.2.3-alpha.2` 升级到 `0.3.0-rc.4`。先看真实日志：
+`probe.log` 中 `review-request-seen` 与 `prompt-injected (replay) proto=v2` 均为 250 次
+（含 `global:global` 与 `grant:workspace@…` 两档），`default-preset: switched … workspace-write->auto
+via=agent/created`、`static-allow` 亦持续出现；唯一异常是装载时的
+`host-versions: MISMATCH actual=0.3.0-rc.4 expected=>=0.2.0 <0.3.0`——声明区间没跟上，
+不是功能失效。
+
+随后按 `docs/upgrade-guide/README.md` 的索引复核 `0.2.3-alpha.3` → `0.3.0-rc.2` 各条：
+与插件所用表面相关的变更均核对如下，其余条目（CUA、Forge、模型目录、PTC bootstrap、
+projection cache、remote SSH/exec-host 等）与插件使用的服务/事件/插槽无交集，跳过。
+
+| 事实 | 0.3.0-rc.4 现状 | 判定 |
+|---|---|---|
+| **F1** 审查 system 指纹 | `REVIEW_POLICY\nYou are the final authorization reviewer…` 开头未变；`classifyRisk()` 仍以 `system: REVIEW_POLICY` 调 `ctx.llm.stream` | ✅ 未变 |
+| **F2 / F16** v2 请求形状 | `reviewMessages()` 仍是首条 `ENVIRONMENT\n<json>` + 历史条目 + 末条待审查 `tool-call`；`options.purpose === "auto-review"` 未改，注入后 `prompt-injected` 与 `review-request-seen` 一一对应 | ✅ 未变 |
+| **F2b / F3** 判决协议 | `readDecision()` 仍只收「零或多个 reasoning + 恰好一个 text + 终止 finish(stop)」；`parseDecision()` 仍收 `{risk,decision}`，deny 可多带 `reason`；本插件只原样转发 chunk、不伪造判决 | ✅ 未变（新增 deny.reason 与本插件无关） |
+| **F4 / F17** 权限与只读窗口 | `AUTO_PRESET = "auto"`、`registerAuto()`、`names` 含 auto、`set(session,name)/current()/defaultPreset` 都在；`publicationEntry()` 的 `cannot append before session/created completes` 仍在，`agent/created` 仍是合法切换时机；`header.isSeeded` 仍可用（0.2.3-alpha.3 还修了空 seed 的 `session/end-seed` 误写，让护栏更干净） | ✅ 未变 |
+| **F5–F8** Gateway | `$mount` 仍经 `this.enqueue(...)`；Remote 仍返回 `{ok:true,value}` / `{ok:false,error}`；`validateBinding()` 仍比对 `service/serviceKey/namespace`；`requireStrictInputs()` 仍要求 `codec.mode === 'strict'` | ✅ 未变 |
+| **F9–F11** 设置页与编辑器 | `dsh-settings` 仍只投影 volatile 字段；`ConfigForm.getSnapshot/set/unset/mutate` 签名未变；`dsh-config-editor` 仍按 `id + name`（`matchesOverride`）定位 patch 行 | ✅ 未变 |
+| **F12** `tools/pre-execute` | waterfall 的入参/返回形状未变；消费侧仍是 allow 后必跑 guard（内部函数名由 `guardReason` 改为 `checkGuards`，语义相同）；`ToolExecutionInput.parent` 变成 `{token, environment}`，本插件只判断 `exec.parent !== undefined` → 仍能把内层调用交给下游 | ✅ 兼容 |
+| **F13** 右栏页签 | `sidebarRightTabs.register({id,kind,priority,title,guide})`、`sidebar.right.pane.tab{,.title}` 槽位与 `sidebarRight.openTab(kind,{...})` 都还在；类型定义与注册字段一致 | ✅ 未变 |
+| **F14 / F15** 角色语义与授权边界 | v2 角色仍是 `user-instruction` / `direct-parent-instruction` / `constraint` / `checkpoint` / `fact`；`constraint` 只能收窄、`user-instruction` 才可授权 medium 的口径未改 | ✅ 未变 |
+
+**结论**：只需把兼容声明从 `<0.3.0` 扩到 `<0.4.0`（同时保留 0.2.x），不改任何功能逻辑。
+
 ### 2.1 0.2.1-rc.2 的核对结论（为什么敢声明兼容）
 
 | 事实 | 0.2.1-rc.2 现状 | 判定 |
@@ -184,27 +213,27 @@ v2 注入条目形状（对齐审查器的 `filteredUserEntries()`）：
 
 ### 2.2 已经落在区间外时会怎样
 
-`0.1.5-rc.3`、`0.3.x` 等**不在** `>=0.2.0 <0.3.0` 内的版本会在装载时告警
+`0.1.5-rc.3`、`0.4.x` 等**不在** `>=0.2.0 <0.4.0` 内的版本会在装载时告警
 （`probe.log` 记 `host-versions: MISMATCH`）。此时先跑 `check-compat` 与 §6 冒烟；
 不兼容就按 §3.3 改适配点并发布新插件版本。
 
 **验证过的包版本**（`lib/compat.js` 的 `VERIFIED_PACKAGES`，**只用于诊断输出，不参与判定**）：
 
 ```
-# 功能①②③ 的判定基础（0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.3-alpha.2 均已核对；
-# 0.2.3 换了审查协议，F2 已演进为 F16 双协议，见 §2.0.4）
-@deepseek-ai/dsh-experimental-auto-review  0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.3-alpha.2
-@deepseek-ai/dsh-permission-presets        0.2.0-rc.2 / 0.2.1-rc.2
-@deepseek-ai/dsh-llm                       0.2.0-rc.2
-@deepseek-ai/dsh-session                   0.2.0-rc.2
-@deepseek-ai/dsh-workspace                 0.2.0-rc.2
+# 功能①②③ 的判定基础（0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.3-alpha.2 / 0.3.0-rc.4 均已核对；
+# 0.2.3 换了审查协议，F2 已演进为 F16 双协议，见 §2.0.4；0.3.0-rc.4 复核见 §2.0.6）
+@deepseek-ai/dsh-experimental-auto-review  0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.3-alpha.2 / 0.3.0-rc.4
+@deepseek-ai/dsh-permission-presets        0.2.0-rc.2 / 0.2.1-rc.2 / 0.3.0-rc.4
+@deepseek-ai/dsh-llm                       0.2.0-rc.2 / 0.3.0-rc.4
+@deepseek-ai/dsh-session                   0.2.0-rc.2 / 0.3.0-rc.4
+@deepseek-ai/dsh-workspace                 0.2.0-rc.2 / 0.3.0-rc.4
 
 # 设置页与提示词文件通道（F5–F11）
-@deepseek-ai/dsh-api-gateway               0.2.0-rc.2 / 0.2.1-rc.2
+@deepseek-ai/dsh-api-gateway               0.2.0-rc.2 / 0.2.1-rc.2 / 0.3.0-rc.4
 @deepseek-ai/dsh-settings                  0.2.0-rc.2 / 0.2.1-rc.2
-@deepseek-ai/dsh-client-ui-settings        0.2.0-rc.2 / 0.2.1-rc.2
-@deepseek-ai/dsh-typert-protocol           0.2.0-rc.2
-@deepseek-ai/dsh-typert-registry           0.2.0-rc.2
+@deepseek-ai/dsh-client-ui-settings        0.2.0-rc.2 / 0.2.1-rc.2 / 0.3.0-rc.4
+@deepseek-ai/dsh-typert-protocol           0.2.0-rc.2 / 0.3.0-rc.4
+@deepseek-ai/dsh-typert-registry           0.2.0-rc.2 / 0.3.0-rc.4
 ```
 
 > 判定不看这张表（否则每次宿主发补丁都要改代码）。它只写进 `probe.log` 便于排查。
@@ -561,5 +590,3 @@ accepted = (await setField(field, fieldValue(field, next))) === true
    分组会断言三层 `flex: 0 0 auto`、折叠上限、淡出与 token 名，删任一条就变红。
 2. 视觉复验（不需要起 DSH）：把改动前后的 css 分别套在同一段 DOM 上，
    塞进定高容器用 Edge headless 截图对照——记录 ≥3 条时，旧 css 必现叠字。
-
-
